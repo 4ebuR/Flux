@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>dotnet-Flux.WorkerHost-bf9278a3-8c12-4dac-a787-9825e2458266</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Flux.Application\Flux.Application.csproj" />
+    <ProjectReference Include="..\Flux.Infrastructure.Persistence\Flux.Infrastructure.Persistence.csproj" />
+    <ProjectReference Include="..\Flux.Infrastructure.Giis\Flux.Infrastructure.Giis.csproj" />
+    <ProjectReference Include="..\Flux.Infrastructure.Cadas\Flux.Infrastructure.Cadas.csproj" />
+  </ItemGroup>
+</Project>

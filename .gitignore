@@ -1,0 +1,35 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+## IDE
+.vs/
+.idea/
+*.swp
+*~
+
+## Secrets / local config
+appsettings.*.local.json
+appsettings.Local.json
+**/secrets.json
+.env
+.env.*
+
+## OS
+.DS_Store
+Thumbs.db
+
+## Test / coverage
+TestResults/
+coverage/
+*.trx
+
+## EF / tools
+*.db
+*.db-shm
+*.db-wal
