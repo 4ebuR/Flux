@@ -1,18 +1,18 @@
 # Flux
 
-Оркестратор интеграции с **ГИИС ДМДК** через ProxyService.
+Платформа оркестрации интеграции с **ГИИС ДМДК** через ProxyService.
 
-Flux преобразует бизнес-задачи учётной системы (CADAS) в последовательность операций GIIS (Send/Check), хранит состояние в собственной БД и восстанавливается после перезапуска.
+Поставщик бизнес-задач (сегодня CADAS) отдаёт намерение. Flux строит план, исполняет Send/Check, хранит состояние в собственной БД и возвращает результат. Рестарт не теряет работу и не дублирует Send.
 
 ## MVP
 
-Первый сценарий: **загрузка лота** (LotLoad) — замена консольной утилиты LoadLot.
+Первая цель: **LotLoad** — замена консоли LoadLot.
 
-- **Вход:** CADAS Task state `1010` (лот готов к выгрузке в GIIS)
-- **Выход:** ИНП по пакетам в CADAS + Task Finished/Error
-- **Стек:** .NET 8, MSSQL, Clean Architecture
+- **Вход:** CADAS Task DiamondLot, state `1010`
+- **Выход:** overlay `DiamondPacket.DmdkCode` + Task Finished/Error
+- **Стек:** .NET 8, MSSQL, модульный монолит
 
-Подробнее: [docs/mvp-scope.md](docs/mvp-scope.md)
+Контракт: [docs/architecture.md](docs/architecture.md) · scope: [docs/mvp-scope.md](docs/mvp-scope.md) · фазы: [docs/roadmap.md](docs/roadmap.md)
 
 ## Структура solution
 
@@ -21,8 +21,8 @@ src/
   Flux.Domain                          — доменная модель
   Flux.Application                     — сценарии, Planner, порты
   Flux.Infrastructure.Persistence    — EF Core, MSSQL
-  Flux.Infrastructure.Giis           — WCF/SOAP, адаптеры GIIS
-  Flux.Infrastructure.Cadas          — inbound/outbound CADAS
+  Flux.Infrastructure.Giis           — SOAP HttpClient, адаптеры методов GIIS
+  Flux.Infrastructure.Cadas          — поставщик задач CADAS (inbound/outbound)
   Flux.WorkerHost                    — фоновые workers
 tests/
   Flux.UnitTests
@@ -63,5 +63,10 @@ git push -u origin main
 
 ## Документация
 
-- Архитектура: `FluxArch.md` (в Downloads / docs по мере переноса)
+- Архитектура (контракт): [docs/architecture.md](docs/architecture.md)
 - MVP scope: [docs/mvp-scope.md](docs/mvp-scope.md)
+- Roadmap и приёмка фаз: [docs/roadmap.md](docs/roadmap.md)
+- База данных: [docs/database.md](docs/database.md)
+- Проход LotLoad по полям: [docs/lotload-walkthrough.md](docs/lotload-walkthrough.md)
+- JSON, IdempotencyKey, настройки: [docs/payloads.md](docs/payloads.md)
+- Правила разработки: [AGENTS.md](AGENTS.md)

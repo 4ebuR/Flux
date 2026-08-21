@@ -1,0 +1,25 @@
+using Flux.Domain.Entities;
+using Flux.Domain.Enums;
+
+namespace Flux.Application.Ports;
+
+/// <summary>
+/// Хранилище транспортных запросов GIIS.
+/// </summary>
+public interface IGisRequestRepository
+{
+    /// <summary>Добавляет новый транспортный запрос.</summary>
+    Task AddAsync(GisRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Возвращает запрос по идентификатору или null.</summary>
+    Task<GisRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Возвращает новые запросы, готовые к Send.</summary>
+    Task<IReadOnlyList<GisRequest>> ListReadyToSendAsync(int take, CancellationToken cancellationToken = default);
+
+    /// <summary>Возвращает запросы, для которых наступило время Check.</summary>
+    Task<IReadOnlyList<GisRequest>> ListDueForCheckAsync(DateTimeOffset utcNow, int take, CancellationToken cancellationToken = default);
+
+    /// <summary>Обновляет транспортный запрос.</summary>
+    Task UpdateAsync(GisRequest request, CancellationToken cancellationToken = default);
+}

@@ -1,0 +1,53 @@
+using Flux.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Flux.Infrastructure.Persistence;
+
+/// <summary>
+/// Начальные данные каталога giis_method для MVP LotLoad.
+/// </summary>
+internal static class GiisMethodSeed
+{
+    /// <summary>
+    /// Добавляет seed-данные методов GIIS в модель EF.
+    /// </summary>
+    public static void Apply(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<GiisMethod>().HasData(
+            new GiisMethod
+            {
+                MethodName = "SendBatch",
+                IsMutating = true,
+                // Как SendBatchPackSize у алмазов. LoadLot сейчас PositionsBatchSize = 30.
+                MaxObjects = 50,
+                MaxXmlSize = 524000,
+                ConstraintsJson =
+                    """{"weight_unit_multiplier":20000,"unit":"CTM","supports_parentList":true,"source":"documented+empirical"}""",
+            },
+            new GiisMethod
+            {
+                MethodName = "CheckBatch",
+                IsMutating = false,
+                MaxObjects = null,
+                MaxXmlSize = null,
+                ConstraintsJson = """{"source":"documented"}""",
+            },
+            new GiisMethod
+            {
+                MethodName = "SendGetBatch",
+                IsMutating = false,
+                MaxObjects = 50, // тот же потолок пачки, что у SendBatch
+                MaxXmlSize = null,
+                ConstraintsJson =
+                    """{"weight_unit_multiplier":20000,"unit":"CTM","source":"empirical","purpose":"preflight_parent_weight"}""",
+            },
+            new GiisMethod
+            {
+                MethodName = "CheckGetBatch",
+                IsMutating = false,
+                MaxObjects = null,
+                MaxXmlSize = null,
+                ConstraintsJson = """{"source":"documented"}""",
+            });
+    }
+}
