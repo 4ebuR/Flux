@@ -1,0 +1,215 @@
+# JSON-поля, IdempotencyKey, настройки
+
+Зачем в таблицах `nvarchar(max)` с JSON, как собирается ключ Send, и что живёт в `appsettings`, а что нет.
+
+Typed C# DTO всё равно есть в коде. JSON — форма хранения, не «логика в строке».
+
+---
+
+## IdempotencyKey
+
+Два разных ключа, их нельзя смешивать:
+
+| Ключ | Таблица | Защищает от |
+|---|---|---|
+| `(SourceSystem, ExternalId)` | `inbound_registry` | повторный захват той же задачи CADAS |
+| `IdempotencyKey` | `gis_request` UNIQUE | второй **Send** той же операции в ГИИС |
+
+`IdempotencyKey` **не** равен `PlanStep.Id`. Иначе баг планировщика с двумя шагами на те же пакеты спокойно сделает два Send.
+
+Формула:
+
+```text
+IdempotencyKey = {GoalType}|{SourceDocument}|{MethodName}|{RequestId}
+```
+
+| Часть | LotLoad | Зачем |
+|---|---|---|
+| GoalType | `LotLoad` | тот же лот, другая цель в будущем — другой ключ |
+| SourceDocument | TaskGuid (`T1`) | стабильный id поставщика |
+| MethodName | `SendGetBatch` или `SendBatch` | Get и Batch — разные операции |
+| RequestId | см. ниже | **что** отправляем, не номер волны |
+
+`RequestId`:
+
+| Метод | RequestId | Пример |
+|---|---|---|
+| SendGetBatch | `parent:{ParentInp}` | `parent:UIN_PARENT` |
+| SendBatch | `packets:{sha256(GUID пакетов, сортировка, через запятую)}` | `packets:a1b2…` (64 hex) |
+
+Хэш нужен, чтобы ключ влез в `nvarchar(256)` при большой пачке. Состав пачки в `PlannedParamsJson` всё равно лежит открытым.
+
+Примеры для walkthrough:
+
+```text
+LotLoad|T1|SendGetBatch|parent:UIN_PARENT
+LotLoad|T1|SendBatch|packets:{sha256("P1,P2")}
+LotLoad|T1|SendBatch|packets:{sha256("P2")}     ← волна retry только P2, другой ключ
+```
+
+Повторная вставка того же ключа → unique violation → воркер берёт **уже существующую** строку (`messageId` если Send уже ушёл). `Guid.NewGuid()` в ключе запрещён: коллизий не будет и защиты тоже.
+
+Check отдельного ключа не имеет: это продолжение того же `gis_request`.
+
+Колонки `SourceDocument` и `RequestId` на `gis_request` — разборные части того же ключа (поиск, диагностика). Сам UNIQUE — на полной строке `IdempotencyKey`.
+
+После архива ключ исчезает из горячей таблицы. Повторный Send того же лота всё равно закрыт `inbound_registry`.
+
+---
+
+## Зачем JSON, а не колонки
+
+Форма данных **разная у разных методов и целей**. GetBatch — один UIN. SendBatch — список камней. Следующая цель (когда заказчик выберет) — другой снимок. Колонка `Packet1Guid`, `Packet2Guid` не взлетит.
+
+JSON пишем на границе Planner → БД. Читаем в типизированный record. XML из JSON собирает **адаптер**, не Sender и не SQL.
+
+### `business_goal.TargetParamsJson` — снимок задачи
+
+Пишет Inbound (захват), дополняет GoalProgress (появился родитель, GUID пакетов, used-weight после Get).
+
+Planner **не** перечитывает состав лота из CADAS на каждый Send. Истина состава — этот снимок (`AP-Snapshot`).
+
+```json
+{
+  "taskGuid": "T1",
+  "lotGuid": "L1",
+  "boxNumber": "4412",
+  "boxDate": "2026-03-01",
+  "parentInp": "UIN_PARENT",
+  "packets": [
+    {
+      "packetGuid": "P1",
+      "weightCt": 0.50,
+      "usedWeightCt": 1.20,
+      "subType": "TREATED_GEMSTONES"
+    },
+    {
+      "packetGuid": "P2",
+      "weightCt": 0.30,
+      "usedWeightCt": 0.80,
+      "subType": "TREATED_GEMSTONES"
+    }
+  ]
+}
+```
+
+Пока ведомости нет, `parentInp` нет — цель `Waiting`. Если JSON лота станет огромным — вынести пакеты в `goal_item` (план в database.md).
+
+### `plan_step.PlannedParamsJson` — вход **одного** SOAP
+
+Пишет Planner. Читает адаптер метода. Sender этот JSON не интерпретирует: просит адаптер «дай XML».
+
+Волна Get:
+
+```json
+{ "uin": "UIN_PARENT" }
+```
+
+Волна SendBatch (только то, что в этой пачке, не весь лот):
+
+```json
+{
+  "parentInp": "UIN_PARENT",
+  "items": [
+    {
+      "index": "P1",
+      "type": "GEMSTONE",
+      "subType": "TREATED_GEMSTONES",
+      "phase": "GEMS_TREATMENT",
+      "weightCt": 0.50,
+      "usedWeightCt": 1.20
+    }
+  ]
+}
+```
+
+Множитель 20000 в этот JSON **не кладём**: адаптер берёт его из каталога метода. В шаге — караты, как в CADAS.
+
+### `plan_step.ObservedResultJson` — разобранный Check для Planner
+
+Пишет Observe после терминального Check. Сырой XML остаётся в `gis_request.CheckResponseXml`. Planner XML не читает.
+
+GetBatch:
+
+```json
+{ "weightCt": 12.34 }
+```
+
+SendBatch:
+
+```json
+{
+  "success": [{ "index": "P1", "inp": "UIN_P1" }],
+  "failure": [{ "index": "P2", "code": "…", "message": "…" }]
+}
+```
+
+Отсюда новая волна только по `failure[]`. Успешные index в XML больше не попадают.
+
+### `gis_request.ErrorInfoJson` — транспорт, не бизнес
+
+SOAP fault, таймаут, `ValidateXML`, «messageId есть, Check не нашёл». Для Health и разбора. Код ошибки дублируется в `ErrorCode`. Planner по этому полю гейты не считает — он смотрит `ObservedResultJson` и статус шага.
+
+```json
+{ "fault": "ValidateXML", "detail": "…" }
+```
+
+### `giis_method.ConstraintsJson` — хвост каталога метода
+
+То, что ещё не вынесли в колонки: `unit=CTM`, `supports_parentList`, пометка empirical. **MaxObjects уже колонка**, не JSON.
+
+`weight_unit_multiplier: 20000` сейчас здесь. Имеет смысл сделать колонку `WeightUnitMultiplier` (как MaxObjects), JSON оставить для редких quirks. Пока колонки нет — адаптер читает JSON.
+
+### `batch_version.CharacteristicsJson`
+
+Не для LotLoad-оркестрации. Запас под OKPD2 / признаки версии ИНП, если понадобятся.
+
+---
+
+## Настройки: не всё в appsettings
+
+Три полки. Смешивать вредно: «поменять 20000 на тесте» сломает протокол ГИИС, и тест перестанет быть тестом.
+
+### 1. Окружение — `appsettings` / User Secrets
+
+Уже есть: строки БД, URL ProxyService, секрет, **интервалы опроса воркеров** (`Workers:*PollSeconds`).
+
+Туда же:
+
+- почта алмазов, период напоминания (`Notifications:ParentMissing`)
+- политика Check как **операционные** числа с дефолтами как в `GiisCheckPolicy`:
+
+```json
+"Giis": {
+  "Check": {
+    "FirstDelaySeconds": 5,
+    "MaxDelaySeconds": 300,
+    "MaxAttempts": 100,
+    "TimeToLiveHours": 24,
+    "JitterMinFraction": 0.05,
+    "JitterMaxFraction": 0.10
+  }
+}
+```
+
+На тесте можно ужать TTL; в коде — валидация (MaxAttempts ≥ 1, задержки > 0). Лестница 5/10/20/40 остаётся в коде: это формула, не пять независимых «магических» ключей без смысла.
+
+### 2. Каталог методов — таблица `giis_method`
+
+Разные методы — разные лимиты. Не кладём одно `MaxObjects` в appsettings: у Check лимита объектов нет, у SendBatch/SendGetBatch сейчас 50.
+
+| Что | Где | Меняем когда |
+|---|---|---|
+| MaxObjects SendBatch = **50** | колонка | как `SendBatchPackSize` алмазов. LoadLot сейчас `PositionsBatchSize = 30` |
+| MaxXmlSize = 524000 | колонка | лимит прокси |
+| SendGetBatch MaxObjects = **50** | колонка | тот же лимит пачки, что у SendBatch |
+
+Править можно SQL без релиза, это осознанно: лимит пачки — свойство ГИИС, не стенда.
+
+### 3. Протокол ГИИС — не настройки стенда
+
+**20000 и `CTM`** — единица измерения в XML (`weight` в условных единицах). Это не «конфиг контура». В appsettings их **не** выносим: иначе тестовый контур начнёт слать другие цифры, чем прод.
+
+Место: константа адаптера и/или колонка `giis_method.WeightUnitMultiplier`. Сейчас дубль в `ConstraintsJson` — уберём, когда появится колонка.
+
+Итого: интервалы воркеров и Check — да, в настройки. Размер пачки SendBatch (50) — в справочник метода. 20000 — протокол, не `appsettings`.

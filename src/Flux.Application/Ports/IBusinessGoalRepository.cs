@@ -1,0 +1,25 @@
+using Flux.Domain.Entities;
+using Flux.Domain.Enums;
+
+namespace Flux.Application.Ports;
+
+/// <summary>
+/// Хранилище бизнес-целей.
+/// </summary>
+public interface IBusinessGoalRepository
+{
+    /// <summary>Добавляет новую цель.</summary>
+    Task AddAsync(BusinessGoal goal, CancellationToken cancellationToken = default);
+
+    /// <summary>Возвращает цель по идентификатору или null.</summary>
+    Task<BusinessGoal?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Возвращает цели в указанном статусе.</summary>
+    Task<IReadOnlyList<BusinessGoal>> ListByStatusAsync(
+        BusinessGoalStatus status,
+        int take,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Обновляет существующую цель.</summary>
+    Task UpdateAsync(BusinessGoal goal, CancellationToken cancellationToken = default);
+}

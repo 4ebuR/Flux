@@ -19,6 +19,13 @@ public enum BusinessGoalStatus
 
     /// <summary>Цель остановлена оператором или системой.</summary>
     Stopped = 4,
+
+    /// <summary>
+    /// Цель захвачена, но не может стартовать: не выполнен predecessor
+    /// (для LotLoad — родительская ведомость ещё не загружена в ГИИС).
+    /// Не ошибка: после появления DmdkCode выполнение продолжается.
+    /// </summary>
+    Waiting = 5,
 }
 
 /// <summary>
