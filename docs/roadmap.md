@@ -48,7 +48,7 @@
 - Health
 - Пары `SendGetBatch`/`CheckGetBatch`, `SendBatch`/`CheckBatch` (отдельного GetBatch нет)
 - Разбор `PREPARED`, `success[]`, `failure[]`, `Message not found`
-- SenderWorker, CheckWorker, HealthWorker
+- SenderWorker, CheckWorker, HealthWorker, ArchiveWorker
 - Check: backoff 5/10/20/40/300 с + jitter 5–10%; лимит 100 Check или 24 ч → Failed; Send при `messageId` не повторять
 - Audit XML в `gis_request`
 

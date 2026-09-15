@@ -13,7 +13,7 @@ internal sealed class PlanStepConfiguration : IEntityTypeConfiguration<PlanStep>
     public void Configure(EntityTypeBuilder<PlanStep> builder)
     {
         builder.ToTable("plan_step");
-        builder.HasKey(x => x.Id);
+        ClusteredSeqId.Apply(builder);
         builder.Property(x => x.MethodName).HasMaxLength(64).IsRequired();
         builder.Property(x => x.PlannedParamsJson).HasColumnType("nvarchar(max)").IsRequired();
         builder.Property(x => x.ObservedResultJson).HasColumnType("nvarchar(max)");

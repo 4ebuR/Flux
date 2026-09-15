@@ -14,6 +14,7 @@ builder.Services.AddFluxGiis(builder.Configuration);
 builder.Services.AddHostedService<HealthWorker>();
 builder.Services.AddHostedService<SenderWorker>();
 builder.Services.AddHostedService<CheckWorker>();
+builder.Services.AddHostedService<ArchiveWorker>();
 
 var host = builder.Build();
 

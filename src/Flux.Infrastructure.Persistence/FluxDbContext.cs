@@ -17,6 +17,9 @@ public sealed class FluxDbContext(DbContextOptions<FluxDbContext> options) : DbC
     /// <summary>Транспортные запросы GIIS.</summary>
     public DbSet<GisRequest> GisRequests => Set<GisRequest>();
 
+    /// <summary>Архив закрытых транспортных запросов.</summary>
+    public DbSet<GisRequestArchive> GisRequestArchives => Set<GisRequestArchive>();
+
     /// <summary>Партии.</summary>
     public DbSet<Batch> Batches => Set<Batch>();
 

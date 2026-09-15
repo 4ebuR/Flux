@@ -10,6 +10,9 @@ public sealed class BusinessGoal
     /// <summary>Уникальный идентификатор цели.</summary>
     public Guid Id { get; set; }
 
+    /// <summary>Кластерный порядковый ключ (вставки в конец страниц).</summary>
+    public long SeqId { get; set; }
+
     /// <summary>Тип цели, например LotLoad.</summary>
     public string GoalType { get; set; } = string.Empty;
 

@@ -22,4 +22,9 @@ public interface IGisRequestRepository
 
     /// <summary>Обновляет транспортный запрос.</summary>
     Task UpdateAsync(GisRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Переносит терминальные строки в архив и удаляет их из очереди Check.
+    /// </summary>
+    Task<int> ArchiveTerminalAsync(int take, DateTimeOffset utcNow, CancellationToken cancellationToken = default);
 }

@@ -16,8 +16,8 @@
 | GIIS | Пары `SendGetBatch`/`CheckGetBatch`, `SendBatch`/`CheckBatch`. Check: 5/10/20/40/300 с + jitter, макс. 100 попыток или 24 ч |
 | XML | `GEMSTONE` / `TREATED_GEMSTONES` / `GEMS_TREATMENT`, `parentList`, `index` = GUID пакета |
 | Выход | `DiamondLot` + `DiamondPacket` в overlay CADAS, `DmdkCode` на пакетах, Task **Finished** или **Error** |
-| Flux DB | goal, step, gis_request, batch_version, inbound_registry |
-| Workers | Inbound, GoalProgress, Sender, Check, Outbound, Health |
+| Flux DB | goal, step, gis_request, gis_request_archive, batch_version, inbound_registry |
+| Workers | Inbound, GoalProgress, Sender, Check, Archive, Outbound, Health |
 | Качество | Restart-safe, идемпотентный Send, PartialSuccess по всем success/failure |
 
 ## Out of scope
