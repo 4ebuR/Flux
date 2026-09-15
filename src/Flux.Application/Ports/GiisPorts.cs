@@ -8,31 +8,56 @@ public interface IGiisProxyClient
     /// <summary>
     /// Отправляет запрос в GIIS. Возвращает messageId для последующего Check.
     /// </summary>
-    /// <param name="request">Параметры Send-операции.</param>
-    /// <param name="cancellationToken">Токен отмены операции.</param>
     Task<GiisSendResult> SendAsync(GiisSendRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Проверяет статус ранее отправленного запроса по messageId.
     /// </summary>
-    /// <param name="request">Параметры Check-операции.</param>
-    /// <param name="cancellationToken">Токен отмены операции.</param>
     Task<GiisCheckResult> CheckAsync(GiisCheckRequest request, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Health ProxyService.
+/// </summary>
+public interface IGiisHealthClient
+{
+    /// <summary>Вызывает Health на ProxyService.</summary>
+    Task<GiisHealthResult> HealthAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// XML тела Send из PlannedParamsJson. Sender не знает схему камня.
+/// </summary>
+public interface IGiisPayloadBuilder
+{
+    /// <summary>Может ли построить XML для Send-метода.</summary>
+    bool CanBuild(string sendMethodName);
+
+    /// <summary>Внутренности RequestData (без SecretKey и Envelope).</summary>
+    string BuildRequestXml(string sendMethodName, string plannedParamsJson);
 }
 
 /// <summary>
 /// Запрос Send к GIIS.
 /// </summary>
-/// <param name="MethodName">Имя метода GIIS, например SendBatch.</param>
-/// <param name="RequestXml">XML тела запроса (до подписи ProxyService).</param>
+/// <param name="MethodName">Имя Send-метода, например SendBatch.</param>
+/// <param name="RequestXml">Содержимое RequestData без Envelope и SecretKey.</param>
 public sealed record GiisSendRequest(string MethodName, string RequestXml);
 
 /// <summary>
-/// Ответ Send: идентификатор сообщения GIIS.
+/// Ответ Send.
 /// </summary>
-/// <param name="MessageId">messageId из ResponseData.</param>
+/// <param name="MessageId">messageId при успехе.</param>
 /// <param name="ResponseXml">XML ответа Send.</param>
-public sealed record GiisSendResult(Guid MessageId, string ResponseXml);
+/// <param name="ErrorCode">Код ошибки, если Send не дал messageId.</param>
+/// <param name="ErrorMessage">Текст ошибки.</param>
+/// <param name="IsFatal">Фатальная ошибка (auth, ValidateXML) — не ретраить Send.</param>
+public sealed record GiisSendResult(
+    Guid? MessageId,
+    string ResponseXml,
+    string? ErrorCode,
+    string? ErrorMessage,
+    bool IsFatal);
 
 /// <summary>
 /// Запрос Check по ранее отправленному messageId.
@@ -44,21 +69,25 @@ public sealed record GiisCheckRequest(string MethodName, Guid MessageId);
 /// <summary>
 /// Разобранный результат Check-ответа GIIS.
 /// </summary>
-/// <param name="GiisStatus">Сырой статус GIIS: ACCEPTED, PROCESSING, PREPARED и т.д.</param>
-/// <param name="IsTerminal">Признак терминального ответа (обычно PREPARED).</param>
+/// <param name="GiisStatus">Сырой статус: ACCEPTED, PROCESSING, PREPARED.</param>
+/// <param name="IsPending">Ещё не терминальный ответ (в том числе Message not found).</param>
+/// <param name="IsFatal">Фатальная ошибка транспорта/SOAP.</param>
 /// <param name="ResponseXml">Полный XML ответа Check.</param>
-/// <param name="Success">Успешно обработанные объекты пакетной операции.</param>
-/// <param name="Failure">Объекты с ошибками пакетной операции.</param>
-/// <param name="ErrorCode">Код общей ошибки ResponseData.error, если есть.</param>
-/// <param name="ErrorMessage">Текст общей ошибки ResponseData.error, если есть.</param>
+/// <param name="Success">Успешные объекты пакетной операции.</param>
+/// <param name="Failure">Объекты с ошибками. Разбираем все, не останавливаемся на первом.</param>
+/// <param name="ErrorCode">Код общей ошибки ResponseData.error.</param>
+/// <param name="ErrorMessage">Текст общей ошибки.</param>
+/// <param name="WeightRaw">Масса из CheckGetBatch (единицы ГИИС), если есть.</param>
 public sealed record GiisCheckResult(
-    string GiisStatus,
-    bool IsTerminal,
+    string? GiisStatus,
+    bool IsPending,
+    bool IsFatal,
     string ResponseXml,
     IReadOnlyList<GiisObjectResult> Success,
     IReadOnlyList<GiisObjectResult> Failure,
     string? ErrorCode,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    long? WeightRaw);
 
 /// <summary>
 /// Результат по одному объекту внутри пакетной операции GIIS.
@@ -67,3 +96,11 @@ public sealed record GiisCheckResult(
 /// <param name="Inp">Новый UIN_INP при успехе.</param>
 /// <param name="Message">Сообщение об ошибке или дополнительная информация.</param>
 public sealed record GiisObjectResult(string Index, string? Inp, string? Message);
+
+/// <summary>
+/// Ответ Health.
+/// </summary>
+/// <param name="IsSuccess">Прокси ответил Result.</param>
+/// <param name="Result">Текст Result.</param>
+/// <param name="ErrorMessage">Ошибка, если неуспех.</param>
+public sealed record GiisHealthResult(bool IsSuccess, string? Result, string? ErrorMessage);

@@ -1,0 +1,46 @@
+using Flux.Application.Giis;
+using Flux.Application.Ports;
+using Flux.Domain.Enums;
+
+namespace Flux.UnitTests;
+
+public class GisRequestCheckMapperTests
+{
+    [Fact]
+    public void PartialSuccess_WhenBothArraysPresent()
+    {
+        var check = new GiisCheckResult(
+            "PREPARED",
+            IsPending: false,
+            IsFatal: false,
+            "<xml/>",
+            [new GiisObjectResult("P1", "UIN_P1", null)],
+            [new GiisObjectResult("P2", null, "fail")],
+            null,
+            null,
+            null);
+
+        Assert.Equal(GisRequestStatus.PartialSuccess, GisRequestCheckMapper.ToStatus(check));
+        var json = GisRequestCheckMapper.ToObservedResultJson(check);
+        Assert.Contains("P1", json, StringComparison.Ordinal);
+        Assert.Contains("P2", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetBatchWeight_ToObservedCarats()
+    {
+        var check = new GiisCheckResult(
+            "PREPARED",
+            false,
+            false,
+            "<xml/>",
+            [],
+            [],
+            null,
+            null,
+            20000);
+
+        Assert.Equal(GisRequestStatus.Success, GisRequestCheckMapper.ToStatus(check));
+        Assert.Contains("1", GisRequestCheckMapper.ToObservedResultJson(check), StringComparison.Ordinal);
+    }
+}

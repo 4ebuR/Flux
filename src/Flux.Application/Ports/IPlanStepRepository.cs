@@ -13,6 +13,9 @@ public interface IPlanStepRepository
     /// <summary>Добавляет несколько шагов одной волны.</summary>
     Task AddRangeAsync(IEnumerable<PlanStep> steps, CancellationToken cancellationToken = default);
 
+    /// <summary>Возвращает шаг по идентификатору или null.</summary>
+    Task<PlanStep?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+
     /// <summary>Возвращает все шаги цели.</summary>
     Task<IReadOnlyList<PlanStep>> ListByGoalIdAsync(Guid businessGoalId, CancellationToken cancellationToken = default);
 

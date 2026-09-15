@@ -63,4 +63,19 @@ public static class GiisCheckPolicy
     /// </summary>
     public static bool IsExhausted(int checkAttemptCount, DateTimeOffset createdAt, DateTimeOffset utcNow) =>
         checkAttemptCount >= MaxAttempts || utcNow - createdAt >= TimeToLive;
+
+    /// <summary>
+    /// Случайный jitter в [5%; 10%].
+    /// </summary>
+    public static double NextJitterFraction(Random random)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        return JitterMinFraction + (random.NextDouble() * (JitterMaxFraction - JitterMinFraction));
+    }
+
+    /// <summary>
+    /// Задержка перед указанной попыткой Check с jitter.
+    /// </summary>
+    public static TimeSpan DelayBeforeAttempt(int upcomingAttempt, Random random) =>
+        TimeSpan.FromSeconds(ApplyJitter(BaseDelaySeconds(upcomingAttempt), NextJitterFraction(random)));
 }

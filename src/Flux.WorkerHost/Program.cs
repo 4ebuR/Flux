@@ -1,3 +1,4 @@
+using Flux.Infrastructure.Giis;
 using Flux.Infrastructure.Persistence;
 using Flux.WorkerHost;
 using Microsoft.EntityFrameworkCore;
@@ -7,8 +8,12 @@ var builder = Host.CreateApplicationBuilder(args);
 var fluxConnectionString = builder.Configuration.GetConnectionString("FluxDb")
     ?? throw new InvalidOperationException("ConnectionStrings:FluxDb не задан в конфигурации.");
 
+builder.Services.Configure<WorkersOptions>(builder.Configuration.GetSection(WorkersOptions.SectionName));
 builder.Services.AddFluxPersistence(fluxConnectionString);
-builder.Services.AddHostedService<Worker>();
+builder.Services.AddFluxGiis(builder.Configuration);
+builder.Services.AddHostedService<HealthWorker>();
+builder.Services.AddHostedService<SenderWorker>();
+builder.Services.AddHostedService<CheckWorker>();
 
 var host = builder.Build();
 

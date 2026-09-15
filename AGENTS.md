@@ -48,6 +48,6 @@
 
 ## Тесты
 
-- Юнит: Planner (гейты, scale массы, PartialSuccess), парсер Check.
-- Интеграция: Health / `SendGetBatch`+`CheckGetBatch` на debug-прокси — когда контур доступен.
+- Юнит: парсер Check (все success/failure, Message not found), GiisCheckPolicy, адаптеры XML.
+- Интеграция: Health / `SendGetBatch`+`CheckGetBatch` на debug-прокси — когда контур доступен (`FLUX_GIIS_URL`).
 - Не копировать баги LoadLot (FinishStep логирует ERROR на успехе; разбор Check обрывается на первой failure).

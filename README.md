@@ -50,6 +50,8 @@ dotnet run --project src/Flux.WorkerHost
 - `ConnectionStrings:CadasDb` — read/write CADAS (тестовый контур)
 - `Giis:ProxyServiceUrl`, `Giis:SecretKey`
 
+Интеграционные тесты на debug-прокси: `FLUX_GIIS_URL`, `FLUX_GIIS_SECRET`, опционально `FLUX_GIIS_TEST_UIN`.
+
 Секреты не коммитить. Локальные overrides: `appsettings.Development.local.json` (в `.gitignore`).
 
 ## GitHub

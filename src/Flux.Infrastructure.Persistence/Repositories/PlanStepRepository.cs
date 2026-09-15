@@ -24,6 +24,10 @@ public sealed class PlanStepRepository(FluxDbContext db) : IPlanStepRepository
     }
 
     /// <inheritdoc />
+    public Task<PlanStep?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        db.PlanSteps.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<PlanStep>> ListByGoalIdAsync(
         Guid businessGoalId,
         CancellationToken cancellationToken = default) =>

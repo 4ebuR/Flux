@@ -26,7 +26,7 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
         int take,
         CancellationToken cancellationToken = default) =>
         await db.GisRequests
-            .Where(x => x.Status == GisRequestStatus.New)
+            .Where(x => x.Status == GisRequestStatus.New && x.MessageId == null)
             .OrderBy(x => x.CreatedAt)
             .Take(take)
             .ToListAsync(cancellationToken);

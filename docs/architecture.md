@@ -360,10 +360,10 @@ Workers:
 |---|---|---|
 | Inbound | поставщик | создаёт `business_goal` + snapshot + inbound_registry |
 | GoalProgress | цели Planning/Executing | вызывает Planner, закрывает цель |
-| Sender | `gis_request = New` | Send, пишет `messageId` |
-| Check | `gis_request` с `messageId` | Check, пишет XML и терминальный статус |
+| Sender | `gis_request = New` без `messageId` | адаптер → XML → Send, пишет `messageId` |
+| Check | `gis_request` с `messageId` и due `NextCheckAt` | Check, XML, терминальный статус, ObservedResultJson |
 | Outbound | завершённые цели без write-back | `IResultSink` |
-| Health | — | ProxyService Health, алерт |
+| Health | — | ProxyService Health, лог |
 
 XML **не** собирается в Sender: Sender берёт payload у адаптера по `PlanStep.PlannedParamsJson`.
 
