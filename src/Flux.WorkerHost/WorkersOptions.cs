@@ -28,4 +28,22 @@ public sealed class WorkersOptions
 
     /// <summary>Сколько терминальных запросов переносить за тик.</summary>
     public int ArchiveBatchSize { get; set; } = 50;
+
+    /// <summary>Пауза захвата CADAS, секунды.</summary>
+    public int InboundPollSeconds { get; set; } = 10;
+
+    /// <summary>Сколько 1010 за тик.</summary>
+    public int InboundBatchSize { get; set; } = 10;
+
+    /// <summary>Пауза write-back, секунды.</summary>
+    public int OutboundPollSeconds { get; set; } = 10;
+
+    /// <summary>Сколько Completed/Failed за тик.</summary>
+    public int OutboundBatchSize { get; set; } = 10;
+
+    /// <summary>Пауза ожидания ведомости, секунды.</summary>
+    public int ParentWatchPollSeconds { get; set; } = 30;
+
+    /// <summary>Сколько Waiting за тик.</summary>
+    public int ParentWatchBatchSize { get; set; } = 20;
 }

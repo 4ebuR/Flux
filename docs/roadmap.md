@@ -6,7 +6,7 @@
 
 ```text
 0 Подготовка     1 Скелет+БД     2 Транспорт     3 Поставщик
-     ✓                ✓               ○               ○
+     ✓                ✓               ●               ○
                                               4 LotLoad     5 Cutover
                                                 ○             ○
 ```
@@ -38,7 +38,7 @@
 
 ## Фаза 2 — Транспорт ГИИС
 
-**Статус:** в работе
+**Статус:** код готов; живая приёмка — на закрытом контуре (прокси и UIN сюда не выносятся)
 
 **Зачем:** без рабочего Send/Check нет платформы.
 
@@ -61,9 +61,18 @@
 
 **Демо:** лог Health + один round-trip SendGetBatch/CheckGetBatch.
 
+```bash
+dotnet run --project src/Flux.WorkerHost -- --probe health
+FLUX_GIIS_TEST_UIN=<UIN> dotnet run --project src/Flux.WorkerHost -- --probe get-batch
+```
+
+URL и секрет: `Giis:*` в appsettings / User Secrets, либо `FLUX_GIIS_URL` / `FLUX_GIIS_SECRET`. Probe не поднимает воркеры и не требует FluxDb.
+
 ---
 
 ## Фаза 3 — Поставщик CADAS
+
+**Статус:** в работе
 
 **Зачем:** порты `ITaskSource` / `IResultSink` на реальном CADAS для LotLoad.
 

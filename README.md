@@ -40,6 +40,10 @@ dotnet build
 
 # запуск worker (после настройки appsettings)
 dotnet run --project src/Flux.WorkerHost
+
+# приёмка фазы 2: Health / GetBatch на debug-прокси, без FluxDb
+dotnet run --project src/Flux.WorkerHost -- --probe health
+dotnet run --project src/Flux.WorkerHost -- --probe get-batch --uin <UIN>
 ```
 
 ## Конфигурация

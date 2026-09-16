@@ -17,7 +17,7 @@
 | XML | `GEMSTONE` / `TREATED_GEMSTONES` / `GEMS_TREATMENT`, `parentList`, `index` = GUID пакета |
 | Выход | `DiamondLot` + `DiamondPacket` в overlay CADAS, `DmdkCode` на пакетах, Task **Finished** или **Error** |
 | Flux DB | goal, step, gis_request, gis_request_archive, batch_version, inbound_registry |
-| Workers | Inbound, GoalProgress, Sender, Check, Archive, Outbound, Health |
+| Workers | Inbound, ParentWatch, GoalProgress, Sender, Check, Archive, Outbound, Health |
 | Качество | Restart-safe, идемпотентный Send, PartialSuccess по всем success/failure |
 
 ## Out of scope

@@ -34,6 +34,17 @@ public sealed class BusinessGoalRepository(FluxDbContext db) : IBusinessGoalRepo
             .ToListAsync(cancellationToken);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<BusinessGoal>> ListByGoalTypeAsync(
+        string goalType,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        await db.BusinessGoals
+            .Where(x => x.GoalType == goalType)
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc />
     public async Task UpdateAsync(BusinessGoal goal, CancellationToken cancellationToken = default)
     {
         db.BusinessGoals.Update(goal);

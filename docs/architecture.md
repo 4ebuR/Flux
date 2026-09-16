@@ -349,7 +349,7 @@ src/
   Flux.Infrastructure.Persistence     EF Core, FluxDb
   Flux.Infrastructure.Giis            SOAP, адаптеры методов
   Flux.Infrastructure.Cadas           ITaskSource / IResultSink для CADAS
-  Flux.WorkerHost                     Inbound, Planner tick, Sender, Check, Archive, Outbound, Health
+  Flux.WorkerHost                     Inbound, ParentWatch, Planner tick, Sender, Check, Archive, Outbound, Health
 tests/
   Flux.UnitTests                      Planner, разбор Check, идемпотентность
   Flux.IntegrationTests               ProxyService debug + тестовый CADAS
@@ -364,6 +364,8 @@ Workers:
 | Sender | `gis_request = New` без `messageId` | адаптер → XML → Send, пишет `messageId` |
 | Check | `gis_request` с `messageId` и due `NextCheckAt` | Check, XML, терминальный статус, ObservedResultJson |
 | Archive | терминальные `gis_request` | перенос в `gis_request_archive` |
+| Inbound | CADAS 1010 | `business_goal` + snapshot + inbound_registry, при необходимости Waiting |
+| ParentWatch | цели Waiting | появился DmdkCode → Planning |
 | Outbound | завершённые цели без write-back | `IResultSink` |
 | Health | — | ProxyService Health, лог |
 
@@ -399,6 +401,7 @@ XML **не** собирается в Sender: Sender берёт payload у ада
 | R11 | SeqId bigint clustered; Guid — unique nonclustered | **Принято** |
 | R12 | `IdempotencyKey` = `{GoalType}\|{SourceDocument}\|{MethodName}\|{RequestId}`; RequestId = состав операции, не PlanStepId | Да |
 | R13 | `SendBatch` и `SendGetBatch`: `MaxObjects` = 50 (не 100 / не 1; LoadLot SendBatch сейчас 30) | **Принято** |
+| R14 | Живой Health/GetBatch фазы 2 — только на закрытом контуре; в открытой среде не требуем URL/UIN/секрет | **Принято** |
 
 JSON-поля, ключ Send и что в appsettings: [payloads.md](payloads.md).
 
