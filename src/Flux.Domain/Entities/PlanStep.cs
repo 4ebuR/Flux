@@ -10,6 +10,9 @@ public sealed class PlanStep
     /// <summary>Уникальный идентификатор шага.</summary>
     public Guid Id { get; set; }
 
+    /// <summary>Кластерный порядковый ключ (вставки в конец страниц).</summary>
+    public long SeqId { get; set; }
+
     /// <summary>Идентификатор родительской бизнес-цели.</summary>
     public Guid BusinessGoalId { get; set; }
 

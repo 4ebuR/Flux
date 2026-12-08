@@ -55,7 +55,7 @@ inbound_registry ──► business_goal ──► plan_step ──1:1──► 
 
 ## Ключи и индексы
 
-Сейчас PK везде **uniqueidentifier** (кластерный по умолчанию в SQL Server). Дополнительно уже есть:
+Сейчас на горячих таблицах (`business_goal`, `plan_step`, `gis_request`): **SeqId bigint IDENTITY clustered**, **Id uniqueidentifier NONCLUSTERED PK**. Дополнительно:
 
 | Таблица | Индекс | Зачем |
 |---|---|---|
@@ -67,6 +67,7 @@ inbound_registry ──► business_goal ──► plan_step ──1:1──► 
 | gis_request | IdempotencyKey **unique** | не дублировать Send |
 | gis_request | MessageId | найти по ответу ГИИС |
 | gis_request | PlanStepId **unique** | 1:1 с шагом |
+| gis_request_archive | SeqId PK clustered, Id unique | архив закрытых Send/Check |
 | inbound_registry | PK (SourceSystem, ExternalId) | захват |
 | inbound_registry | BusinessGoalId | |
 | batch | SourceDocument | |
@@ -79,10 +80,10 @@ inbound_registry ──► business_goal ──► plan_step ──1:1──► 
 
 Плохая практика — не «индекс по guid вообще», а **кластерный** индекс по **случайному** GUID: вставки в середину страниц, фрагментация, тормоза через месяцы.
 
-Правильнее (заложим до фазы 2, вместе с архивом):
+Правильнее (сделано в фазе 2):
 
 - **SeqId** `bigint IDENTITY` — кластерный ключ, вставки в конец, удобно архивировать «с N по M»
-- **Id** `uniqueidentifier` — UNIQUE NONCLUSTERED, внешние ссылки и XML
+- **Id** `uniqueidentifier` — NONCLUSTERED PK, внешние ссылки и XML
 - индексы воркеров по **int/datetime** (Status, NextCheckAt) — это как раз «хорошие» индексы
 
 Lookup по Guid (`GetById`) по nonclustered unique — обычная практика, не узкое место. Узкое место был бы clustered random Guid на `gis_request` при десятках тысяч Check.
@@ -91,7 +92,7 @@ Lookup по Guid (`GetById`) по nonclustered unique — обычная пра�
 
 ## Архив
 
-После **Completed/Failed** и write-back в CADAS операционные строки ГИИС не должны оставаться в горячей таблице (CheckWorker смотрит `gis_request` по NextCheckAt).
+CheckWorker смотрит только `SentToProxy` / `Processing`. Как только транспорт терминальный (Success / PartialSuccess / Error / Stopped), ArchiveWorker переносит строку в `gis_request_archive` — не дожидаясь write-back цели.
 
 `gis_request_archive` — копия полей `gis_request` + `ArchivedAt` + тот же **SeqId**. Перенос, не копирование: из `gis_request` строка удаляется.
 
@@ -117,7 +118,8 @@ Lookup по Guid (`GetById`) по nonclustered unique — обычная пра�
 
 | Поле | Тип | Ограничения | Смысл |
 |---|---|---|---|
-| Id | uniqueidentifier | PK | Id цели |
+| Id | uniqueidentifier | PK NONCLUSTERED | Id цели |
+| SeqId | bigint | IDENTITY, clustered unique | Вставки в конец |
 | GoalType | nvarchar(64) | NOT NULL | Сейчас `LotLoad` |
 | TargetParamsJson | nvarchar(max) | NOT NULL | Снимок: пакеты, массы, родительский ИНП, BoxNumber/BoxDate |
 | Status | int | NOT NULL, index | `BusinessGoalStatus` |
@@ -137,7 +139,8 @@ Lookup по Guid (`GetById`) по nonclustered unique — обычная пра�
 
 | Поле | Тип | Ограничения | Смысл |
 |---|---|---|---|
-| Id | uniqueidentifier | PK | Id шага |
+| Id | uniqueidentifier | PK NONCLUSTERED | Id шага |
+| SeqId | bigint | IDENTITY, clustered unique | Вставки в конец |
 | BusinessGoalId | uniqueidentifier | NOT NULL, FK → business_goal, index | Чья цель |
 | WaveNumber | int | NOT NULL, index | Волна (шаги одной волны параллельны) |
 | MethodName | nvarchar(64) | NOT NULL | `SendGetBatch`, `SendBatch`, … Каталог `giis_method` |
@@ -159,7 +162,8 @@ Lookup по Guid (`GetById`) по nonclustered unique — обычная пра�
 
 | Поле | Тип | Ограничения | Смысл |
 |---|---|---|---|
-| Id | uniqueidentifier | PK | Id запроса |
+| Id | uniqueidentifier | PK NONCLUSTERED | Id запроса |
+| SeqId | bigint | IDENTITY, clustered unique | Вставки в конец, ключ архива |
 | MethodName | nvarchar(64) | NOT NULL | Имя **Send**-метода (Check выводится парой) |
 | SourceDocument | nvarchar(128) | NOT NULL | Документ поставщика (часть ключа) |
 | RequestId | nvarchar(128) | NOT NULL | Id запроса (часть ключа) |
@@ -186,6 +190,14 @@ Lookup по Guid (`GetById`) по nonclustered unique — обычная пра�
 **Status:** 0 New, 1 SentToProxy, 2 Processing, 3 Success, 4 PartialSuccess, 5 Error, 6 Stopped.
 
 CheckWorker берёт `Status IN (SentToProxy, Processing)` и `NextCheckAt <= now`.
+
+Терминальные Success / PartialSuccess / Error / Stopped переносит ArchiveWorker в `gis_request_archive` (тот же SeqId + ArchivedAt), строка из `gis_request` удаляется.
+
+---
+
+## `gis_request_archive`
+
+Копия полей `gis_request` без `RowVersion`, плюс `ArchivedAt`. PK = **SeqId** (clustered, не IDENTITY: значение с операционной строки). `inbound_registry` не архивируем.
 
 ---
 
@@ -264,11 +276,10 @@ Seed LotLoad: `SendBatch` и `SendGetBatch` — `MaxObjects` = **50**; `CheckBat
 
 ---
 
-## Планируемые правки (до фазы 2–4)
+## Планируемые правки (до фазы 4)
 
 1. `inbound_registry` PK: добавить `GoalType`.
 2. Check-политика уже в коде (`GiisCheckPolicy`); колонка `CheckAttemptCount` — миграция `RenameRetryCountToCheckAttemptCount`. Интервала 120 с нет.
-3. **SeqId bigint IDENTITY** как clustered PK на горячих таблицах; Guid — unique nonclustered.
-4. **`gis_request_archive`**: после закрытия цели перенос запросов из операционной таблицы.
-5. При большом снимке лота — `goal_item`.
-6. FK `business_goal.BatchId` → `batch`; убрать дубль `plan_step.GisRequestId`.
+3. SeqId clustered + `gis_request_archive` — сделано в фазе 2.
+4. При большом снимке лота — `goal_item`.
+5. FK `business_goal.BatchId` → `batch`; убрать дубль `plan_step.GisRequestId`.

@@ -1,0 +1,38 @@
+namespace Flux.Domain;
+
+/// <summary>
+/// Пары Send… / Check… ProxyService. Отдельного GetBatch нет.
+/// </summary>
+public static class GiisMethodPair
+{
+    /// <summary>Имя Send-метода получения партии по UIN.</summary>
+    public const string SendGetBatch = "SendGetBatch";
+
+    /// <summary>Имя Check-метода пары SendGetBatch.</summary>
+    public const string CheckGetBatch = "CheckGetBatch";
+
+    /// <summary>Имя Send-метода записи партий.</summary>
+    public const string SendBatch = "SendBatch";
+
+    /// <summary>Имя Check-метода пары SendBatch.</summary>
+    public const string CheckBatch = "CheckBatch";
+
+    /// <summary>SOAPAction: http://tempuri.org/exchange/{method}.</summary>
+    public static string SoapAction(string methodName) =>
+        $"http://tempuri.org/exchange/{methodName}";
+
+    /// <summary>Check-метод для Send-метода.</summary>
+    public static string CheckMethodFor(string sendMethodName) =>
+        sendMethodName switch
+        {
+            SendGetBatch => CheckGetBatch,
+            SendBatch => CheckBatch,
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(sendMethodName),
+                sendMethodName,
+                "Неизвестная пара Send/Check."),
+        };
+
+    /// <summary>Имя элемента SOAP-запроса, например SendGetBatchRequest.</summary>
+    public static string RequestElementName(string methodName) => $"{methodName}Request";
+}

@@ -53,4 +53,15 @@ public class GiisCheckPolicyTests
         Assert.Equal(42, withMin);
         Assert.Equal(44, withMax);
     }
+
+    [Fact]
+    public void NextJitterFraction_StaysInRange()
+    {
+        var random = new Random(1);
+        for (var i = 0; i < 50; i++)
+        {
+            var f = GiisCheckPolicy.NextJitterFraction(random);
+            Assert.InRange(f, 0.05, 0.10);
+        }
+    }
 }

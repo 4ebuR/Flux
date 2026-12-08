@@ -20,6 +20,14 @@ public interface IGisRequestRepository
     /// <summary>Возвращает запросы, для которых наступило время Check.</summary>
     Task<IReadOnlyList<GisRequest>> ListDueForCheckAsync(DateTimeOffset utcNow, int take, CancellationToken cancellationToken = default);
 
+    /// <summary>Возвращает запрос по ключу идемпотентности или null.</summary>
+    Task<GisRequest?> GetByIdempotencyKeyAsync(string idempotencyKey, CancellationToken cancellationToken = default);
+
     /// <summary>Обновляет транспортный запрос.</summary>
     Task UpdateAsync(GisRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Переносит терминальные строки в архив и удаляет их из очереди Check.
+    /// </summary>
+    Task<int> ArchiveTerminalAsync(int take, DateTimeOffset utcNow, CancellationToken cancellationToken = default);
 }

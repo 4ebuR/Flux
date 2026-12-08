@@ -12,17 +12,18 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
-    <PackageReference Include="xunit" Version="2.5.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\Flux.Domain\Flux.Domain.csproj" />
-    <ProjectReference Include="..\..\src\Flux.Application\Flux.Application.csproj" />
-  </ItemGroup>
+    <ItemGroup>
+      <ProjectReference Include="..\..\src\Flux.Domain\Flux.Domain.csproj" />
+      <ProjectReference Include="..\..\src\Flux.Application\Flux.Application.csproj" />
+      <ProjectReference Include="..\..\src\Flux.Infrastructure.Giis\Flux.Infrastructure.Giis.csproj" />
+    </ItemGroup>
 
 </Project>

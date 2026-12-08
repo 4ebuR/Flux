@@ -13,7 +13,7 @@ internal sealed class BusinessGoalConfiguration : IEntityTypeConfiguration<Busin
     public void Configure(EntityTypeBuilder<BusinessGoal> builder)
     {
         builder.ToTable("business_goal");
-        builder.HasKey(x => x.Id);
+        ClusteredSeqId.Apply(builder);
         builder.Property(x => x.GoalType).HasMaxLength(64).IsRequired();
         builder.Property(x => x.TargetParamsJson).HasColumnType("nvarchar(max)").IsRequired();
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();

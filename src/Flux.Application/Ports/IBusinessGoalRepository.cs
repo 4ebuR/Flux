@@ -20,6 +20,12 @@ public interface IBusinessGoalRepository
         int take,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Возвращает цели указанного типа, новые сначала.</summary>
+    Task<IReadOnlyList<BusinessGoal>> ListByGoalTypeAsync(
+        string goalType,
+        int take,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Обновляет существующую цель.</summary>
     Task UpdateAsync(BusinessGoal goal, CancellationToken cancellationToken = default);
 }

@@ -22,11 +22,17 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
         db.GisRequests.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     /// <inheritdoc />
+    public Task<GisRequest?> GetByIdempotencyKeyAsync(
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        db.GisRequests.FirstOrDefaultAsync(x => x.IdempotencyKey == idempotencyKey, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<GisRequest>> ListReadyToSendAsync(
         int take,
         CancellationToken cancellationToken = default) =>
         await db.GisRequests
-            .Where(x => x.Status == GisRequestStatus.New)
+            .Where(x => x.Status == GisRequestStatus.New && x.MessageId == null)
             .OrderBy(x => x.CreatedAt)
             .Take(take)
             .ToListAsync(cancellationToken);
@@ -50,5 +56,32 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
     {
         db.GisRequests.Update(request);
         await Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public async Task<int> ArchiveTerminalAsync(int take, DateTimeOffset utcNow, CancellationToken cancellationToken = default)
+    {
+        var due = await db.GisRequests
+            .Where(x =>
+                x.Status == GisRequestStatus.Success
+                || x.Status == GisRequestStatus.PartialSuccess
+                || x.Status == GisRequestStatus.Error
+                || x.Status == GisRequestStatus.Stopped)
+            .OrderBy(x => x.SeqId)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
+        if (due.Count == 0)
+        {
+            return 0;
+        }
+
+        foreach (var request in due)
+        {
+            db.GisRequestArchives.Add(GisRequestArchive.From(request, utcNow));
+            db.GisRequests.Remove(request);
+        }
+
+        return due.Count;
     }
 }

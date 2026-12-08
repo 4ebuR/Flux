@@ -123,6 +123,12 @@ namespace Flux.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<long>("SeqId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("SeqId"));
+
                     b.Property<string>("SourceDocument")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -139,6 +145,13 @@ namespace Flux.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.HasKey("Id");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
+                    b.HasIndex("SeqId")
+                        .IsUnique();
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("SeqId"));
 
                     b.HasIndex("SourceDocument");
 
@@ -206,6 +219,9 @@ namespace Flux.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("CheckAttemptCount")
+                        .HasColumnType("int");
+
                     b.Property<int>("CheckDelaySeconds")
                         .HasColumnType("int");
 
@@ -253,14 +269,120 @@ namespace Flux.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
-                    b.Property<int>("CheckAttemptCount")
-                        .HasColumnType("int");
-
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<string>("SendRequestXml")
+                        .HasColumnType("xml");
+
+                    b.Property<string>("SendResponseXml")
+                        .HasColumnType("xml");
+
+                    b.Property<long>("SeqId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("SeqId"));
+
+                    b.Property<string>("SourceDocument")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("MessageId");
+
+                    b.HasIndex("NextCheckAt");
+
+                    b.HasIndex("PlanStepId")
+                        .IsUnique()
+                        .HasFilter("[PlanStepId] IS NOT NULL");
+
+                    b.HasIndex("SeqId")
+                        .IsUnique();
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("SeqId"));
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("gis_request", (string)null);
+                });
+
+            modelBuilder.Entity("Flux.Domain.Entities.GisRequestArchive", b =>
+                {
+                    b.Property<long>("SeqId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ArchivedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("CheckAttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CheckDelaySeconds")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CheckResponseXml")
+                        .HasColumnType("xml");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ErrorInfoJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("GiisStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<bool>("IsMutating")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MethodName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset?>("NextCheckAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("PlanStepId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RequestId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("SendRequestXml")
                         .HasColumnType("xml");
@@ -279,22 +401,18 @@ namespace Flux.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
 
-                    b.HasKey("Id");
+                    b.HasKey("SeqId");
 
-                    b.HasIndex("IdempotencyKey")
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("SeqId"));
+
+                    b.HasIndex("ArchivedAt");
+
+                    b.HasIndex("Id")
                         .IsUnique();
 
-                    b.HasIndex("MessageId");
+                    b.HasIndex("IdempotencyKey");
 
-                    b.HasIndex("NextCheckAt");
-
-                    b.HasIndex("PlanStepId")
-                        .IsUnique()
-                        .HasFilter("[PlanStepId] IS NOT NULL");
-
-                    b.HasIndex("Status");
-
-                    b.ToTable("gis_request", (string)null);
+                    b.ToTable("gis_request_archive", (string)null);
                 });
 
             modelBuilder.Entity("Flux.Domain.Entities.InboundRegistry", b =>
@@ -353,6 +471,12 @@ namespace Flux.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<long>("SeqId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("SeqId"));
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -364,7 +488,14 @@ namespace Flux.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
                     b.HasIndex("BusinessGoalId");
+
+                    b.HasIndex("SeqId")
+                        .IsUnique();
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("SeqId"));
 
                     b.HasIndex("Status");
 

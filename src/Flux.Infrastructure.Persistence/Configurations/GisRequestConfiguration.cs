@@ -13,7 +13,7 @@ internal sealed class GisRequestConfiguration : IEntityTypeConfiguration<GisRequ
     public void Configure(EntityTypeBuilder<GisRequest> builder)
     {
         builder.ToTable("gis_request");
-        builder.HasKey(x => x.Id);
+        ClusteredSeqId.Apply(builder);
         builder.Property(x => x.MethodName).HasMaxLength(64).IsRequired();
         builder.Property(x => x.SourceDocument).HasMaxLength(128).IsRequired();
         builder.Property(x => x.RequestId).HasMaxLength(128).IsRequired();

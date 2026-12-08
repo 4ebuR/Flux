@@ -40,6 +40,10 @@ dotnet build
 
 # запуск worker (после настройки appsettings)
 dotnet run --project src/Flux.WorkerHost
+
+# приёмка фазы 2: Health / GetBatch на debug-прокси, без FluxDb
+dotnet run --project src/Flux.WorkerHost -- --probe health
+dotnet run --project src/Flux.WorkerHost -- --probe get-batch --uin <UIN>
 ```
 
 ## Конфигурация
@@ -49,6 +53,8 @@ dotnet run --project src/Flux.WorkerHost
 - `ConnectionStrings:FluxDb` — база Flux (отдельно от CADAS)
 - `ConnectionStrings:CadasDb` — read/write CADAS (тестовый контур)
 - `Giis:ProxyServiceUrl`, `Giis:SecretKey`
+
+Интеграционные тесты на debug-прокси: `FLUX_GIIS_URL`, `FLUX_GIIS_SECRET`, опционально `FLUX_GIIS_TEST_UIN`.
 
 Секреты не коммитить. Локальные overrides: `appsettings.Development.local.json` (в `.gitignore`).
 

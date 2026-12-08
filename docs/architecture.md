@@ -189,6 +189,7 @@ JSON, IdempotencyKey, настройки: [payloads.md](payloads.md).
 | `business_goal` | Намерение. Тип цели, снимок входа (`TargetParamsJson`), статус |
 | `plan_step` | Один вызов метода ГИИС в волне. `PlannedParamsJson` / `ObservedResultJson` |
 | `gis_request` | Транспорт: XML send/check, `messageId`, Check-backoff, идемпотентность Send |
+| `gis_request_archive` | Перенос терминальных Send/Check (тот же SeqId + ArchivedAt) |
 | `batch` / `batch_version` / `batch_lineage` | История ИНП и связь родитель → потомок |
 | `inbound_registry` | Идемпотентность захвата |
 | `giis_method` | Каталог методов и лимитов |
@@ -348,7 +349,7 @@ src/
   Flux.Infrastructure.Persistence     EF Core, FluxDb
   Flux.Infrastructure.Giis            SOAP, адаптеры методов
   Flux.Infrastructure.Cadas           ITaskSource / IResultSink для CADAS
-  Flux.WorkerHost                     Inbound, Planner tick, Sender, Check, Outbound, Health
+  Flux.WorkerHost                     Inbound, ParentWatch, Planner tick, Sender, Check, Archive, Outbound, Health
 tests/
   Flux.UnitTests                      Planner, разбор Check, идемпотентность
   Flux.IntegrationTests               ProxyService debug + тестовый CADAS
@@ -360,10 +361,13 @@ Workers:
 |---|---|---|
 | Inbound | поставщик | создаёт `business_goal` + snapshot + inbound_registry |
 | GoalProgress | цели Planning/Executing | вызывает Planner, закрывает цель |
-| Sender | `gis_request = New` | Send, пишет `messageId` |
-| Check | `gis_request` с `messageId` | Check, пишет XML и терминальный статус |
+| Sender | `gis_request = New` без `messageId` | адаптер → XML → Send, пишет `messageId` |
+| Check | `gis_request` с `messageId` и due `NextCheckAt` | Check, XML, терминальный статус, ObservedResultJson |
+| Archive | терминальные `gis_request` | перенос в `gis_request_archive` |
+| Inbound | CADAS 1010 | `business_goal` + snapshot + inbound_registry, при необходимости Waiting |
+| ParentWatch | цели Waiting | появился DmdkCode → Planning |
 | Outbound | завершённые цели без write-back | `IResultSink` |
-| Health | — | ProxyService Health, алерт |
+| Health | — | ProxyService Health, лог |
 
 XML **не** собирается в Sender: Sender берёт payload у адаптера по `PlanStep.PlannedParamsJson`.
 
@@ -393,10 +397,11 @@ XML **не** собирается в Sender: Sender берёт payload у ада
 | R7 | Overlay `DiamondLot` / `DiamondPacket` в CADAS писать | Да, иначе сломается остальной CADAS |
 | R8 | Следующий Planner после LotLoad не планируем заранее | Да |
 | R9 | Check: 5/10/20/40/300 с + jitter 5–10%, лимит 100 попыток или 24 ч → Failed. Не Send. Без 120 с | Да |
-| R10 | Архив `gis_request` после закрытия цели | **Принято** |
+| R10 | Архив терминальных `gis_request` (перенос в `gis_request_archive`, не копия) | **Принято** |
 | R11 | SeqId bigint clustered; Guid — unique nonclustered | **Принято** |
 | R12 | `IdempotencyKey` = `{GoalType}\|{SourceDocument}\|{MethodName}\|{RequestId}`; RequestId = состав операции, не PlanStepId | Да |
 | R13 | `SendBatch` и `SendGetBatch`: `MaxObjects` = 50 (не 100 / не 1; LoadLot SendBatch сейчас 30) | **Принято** |
+| R14 | Живой Health/GetBatch фазы 2 — только на закрытом контуре; в открытой среде не требуем URL/UIN/секрет | **Принято** |
 
 JSON-поля, ключ Send и что в appsettings: [payloads.md](payloads.md).
 

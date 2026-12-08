@@ -10,6 +10,9 @@ public sealed class GisRequest
     /// <summary>Уникальный идентификатор записи.</summary>
     public Guid Id { get; set; }
 
+    /// <summary>Кластерный порядковый ключ (вставки в конец страниц).</summary>
+    public long SeqId { get; set; }
+
     /// <summary>Имя метода GIIS.</summary>
     public string MethodName { get; set; } = string.Empty;
 
