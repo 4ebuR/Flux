@@ -26,6 +26,9 @@ internal static class GiisProbe
         }
 
         var builder = Host.CreateApplicationBuilder(args);
+        builder.Configuration
+            .AddJsonFile("appsettings.Development.local.json", optional: true, reloadOnChange: true)
+            .AddJsonFile("appsettings.Production.local.json", optional: true, reloadOnChange: true);
         OverlayGiisFromEnvironment(builder.Configuration);
         builder.Services.AddFluxGiis(builder.Configuration);
         using var host = builder.Build();

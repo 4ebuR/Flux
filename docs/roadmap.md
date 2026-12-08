@@ -6,7 +6,7 @@
 
 ```text
 0 Подготовка     1 Скелет+БД     2 Транспорт     3 Поставщик
-     ✓                ✓               ●               ○
+     ✓                ✓               ●               ●
                                               4 LotLoad     5 Cutover
                                                 ○             ○
 ```
@@ -72,7 +72,7 @@ URL и секрет: `Giis:*` в appsettings / User Secrets, либо `FLUX_GIIS
 
 ## Фаза 3 — Поставщик CADAS
 
-**Статус:** в работе
+**Статус:** код готов; живая приёмка — на закрытом контуре
 
 **Зачем:** порты `ITaskSource` / `IResultSink` на реальном CADAS для LotLoad.
 
@@ -97,6 +97,8 @@ URL и секрет: `Giis:*` в appsettings / User Secrets, либо `FLUX_GIIS
 ---
 
 ## Фаза 4 — LotLoadPlanner
+
+**Статус:** в работе
 
 **Зачем:** бизнес-алгоритм LoadLot внутри платформы.
 

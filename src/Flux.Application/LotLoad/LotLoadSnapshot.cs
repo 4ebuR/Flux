@@ -30,11 +30,35 @@ public sealed class LotLoadSnapshot
     /// <summary>ИНП родителя, если ведомость уже в ГИИС.</summary>
     public string? ParentInp { get; set; }
 
+    /// <summary>Владелец лота у поставщика. Нужен строке учёта, не ГИИС.</summary>
+    public int? OwnershipId { get; set; }
+
+    /// <summary>Номер подлота у поставщика.</summary>
+    public string? SubLotNumber { get; set; }
+
+    /// <summary>Масса в производство, карат.</summary>
+    public decimal? WeightForProduction { get; set; }
+
+    /// <summary>Исходная ведомость, GUID строкой.</summary>
+    public string? OriginPackageGuid { get; set; }
+
     /// <summary>Письмо «нет родителя» уже уходило с этой цели.</summary>
     public bool ParentMissingNotified { get; set; }
 
     /// <summary>Outbound уже писал overlay и финальный статус поставщику.</summary>
     public bool WriteBackDone { get; set; }
+
+    /// <summary>Overlay строки лота уже записан.</summary>
+    public bool OverlayLotDone { get; set; }
+
+    /// <summary>Overlay пакетов уже записан.</summary>
+    public bool OverlayPacketsDone { get; set; }
+
+    /// <summary>Used-weight уже масштабировали по CheckGetBatch.</summary>
+    public bool ObservedWeightApplied { get; set; }
+
+    /// <summary>Последняя бизнес-ошибка цели (для Outbound).</summary>
+    public string? LastError { get; set; }
 
     /// <summary>Пакеты (камни лота).</summary>
     public List<LotLoadPacketSnapshot> Packets { get; set; } = [];
@@ -88,6 +112,15 @@ public sealed class LotLoadPacketSnapshot
     /// <summary>ИНП, если уже есть (write-back).</summary>
     public string? Inp { get; set; }
 
+    /// <summary>Текст failure Check, если пакет не ушёл.</summary>
+    public string? LastError { get; set; }
+
     /// <summary>Подтип XML ГИИС.</summary>
     public string SubType { get; set; } = "TREATED_GEMSTONES";
+
+    /// <summary>classCode XML: 91 + код позиции.</summary>
+    public string? ClassCode { get; set; }
+
+    /// <summary>Владелец пакета у поставщика.</summary>
+    public int? OwnershipId { get; set; }
 }

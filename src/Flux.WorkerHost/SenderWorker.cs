@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Flux.Application.Giis;
 using Flux.Application.Ports;
 using Flux.Domain;
 using Flux.Domain.Enums;
@@ -97,6 +98,7 @@ public sealed class SenderWorker(
         {
             logger.LogError(ex, "SenderWorker: не собрали XML для {Id}.", request.Id);
             Fail(request, now, "payload", ex.Message, isFatal: true);
+            await MarkStepIfRequestFailedAsync(request, steps, now, cancellationToken);
             await requests.UpdateAsync(request, cancellationToken);
             await SaveIgnoringConcurrencyAsync(uow, cancellationToken);
             return;
@@ -139,8 +141,27 @@ public sealed class SenderWorker(
             }
         }
 
+        await MarkStepIfRequestFailedAsync(request, steps, now, cancellationToken);
         await requests.UpdateAsync(request, cancellationToken);
         await SaveIgnoringConcurrencyAsync(uow, cancellationToken);
+    }
+
+    private static async Task MarkStepIfRequestFailedAsync(
+        Flux.Domain.Entities.GisRequest request,
+        IPlanStepRepository steps,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (request.Status != GisRequestStatus.Error || request.PlanStepId is not { } stepId)
+        {
+            return;
+        }
+
+        var step = await steps.GetByIdAsync(stepId, cancellationToken);
+        if (step is not null && PlanStepFailure.TryMark(step, now))
+        {
+            await steps.UpdateAsync(step, cancellationToken);
+        }
     }
 
     private static void Fail(

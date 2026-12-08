@@ -46,4 +46,10 @@ public sealed class WorkersOptions
 
     /// <summary>Сколько Waiting за тик.</summary>
     public int ParentWatchBatchSize { get; set; } = 20;
+
+    /// <summary>Пауза планировщика, секунды.</summary>
+    public int GoalProgressPollSeconds { get; set; } = 3;
+
+    /// <summary>Сколько целей Planning/Executing за тик.</summary>
+    public int GoalProgressBatchSize { get; set; } = 10;
 }

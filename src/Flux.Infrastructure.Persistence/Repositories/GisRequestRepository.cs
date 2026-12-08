@@ -22,6 +22,12 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
         db.GisRequests.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     /// <inheritdoc />
+    public Task<GisRequest?> GetByIdempotencyKeyAsync(
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        db.GisRequests.FirstOrDefaultAsync(x => x.IdempotencyKey == idempotencyKey, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<GisRequest>> ListReadyToSendAsync(
         int take,
         CancellationToken cancellationToken = default) =>

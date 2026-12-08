@@ -71,7 +71,7 @@ public sealed class CheckWorker(
         if (GiisCheckPolicy.IsExhausted(request.CheckAttemptCount, request.CreatedAt, now))
         {
             FailExhausted(request, now);
-            await PersistAsync(request, requests, uow, cancellationToken);
+            await PersistAsync(request, requests, steps, uow, now, cancellationToken);
             return;
         }
 
@@ -81,7 +81,7 @@ public sealed class CheckWorker(
             request.ErrorCode = "no_message_id";
             request.ErrorInfoJson = JsonSerializer.Serialize(new { message = "Check без messageId" });
             request.NextCheckAt = null;
-            await PersistAsync(request, requests, uow, cancellationToken);
+            await PersistAsync(request, requests, steps, uow, now, cancellationToken);
             return;
         }
 
@@ -96,7 +96,7 @@ public sealed class CheckWorker(
             request.ErrorCode = "unknown_method";
             request.ErrorInfoJson = JsonSerializer.Serialize(new { message = ex.Message });
             request.NextCheckAt = null;
-            await PersistAsync(request, requests, uow, cancellationToken);
+            await PersistAsync(request, requests, steps, uow, now, cancellationToken);
             return;
         }
 
@@ -124,7 +124,7 @@ public sealed class CheckWorker(
                 request.NextCheckAt = now.Add(delay);
             }
 
-            await PersistAsync(request, requests, uow, cancellationToken);
+            await PersistAsync(request, requests, steps, uow, now, cancellationToken);
             return;
         }
 
@@ -163,7 +163,7 @@ public sealed class CheckWorker(
             status,
             request.CheckAttemptCount);
 
-        await PersistAsync(request, requests, uow, cancellationToken);
+        await PersistAsync(request, requests, steps, uow, now, cancellationToken);
     }
 
     private static void FailExhausted(Flux.Domain.Entities.GisRequest request, DateTimeOffset now)
@@ -182,9 +182,20 @@ public sealed class CheckWorker(
     private async Task PersistAsync(
         Flux.Domain.Entities.GisRequest request,
         IGisRequestRepository requests,
+        IPlanStepRepository steps,
         IUnitOfWork uow,
+        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
+        if (request.Status == GisRequestStatus.Error && request.PlanStepId is { } stepId)
+        {
+            var step = await steps.GetByIdAsync(stepId, cancellationToken);
+            if (step is not null && PlanStepFailure.TryMark(step, now))
+            {
+                await steps.UpdateAsync(step, cancellationToken);
+            }
+        }
+
         await requests.UpdateAsync(request, cancellationToken);
         try
         {

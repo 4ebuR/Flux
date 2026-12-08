@@ -1,4 +1,5 @@
 using Flux.Application.LotLoad;
+using Microsoft.Extensions.Configuration;
 using Flux.Application.Ports;
 using Flux.Infrastructure.Cadas;
 using Flux.Infrastructure.Giis;
@@ -13,6 +14,9 @@ if (GiisProbe.IsRequested(args))
 }
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.Configuration
+    .AddJsonFile("appsettings.Development.local.json", optional: true, reloadOnChange: true)
+    .AddJsonFile("appsettings.Production.local.json", optional: true, reloadOnChange: true);
 
 var fluxConnectionString = builder.Configuration.GetConnectionString("FluxDb")
     ?? throw new InvalidOperationException("ConnectionStrings:FluxDb не задан в конфигурации.");
@@ -24,14 +28,17 @@ builder.Services.AddFluxCadas(builder.Configuration);
 builder.Services.AddScoped<LotLoadInbound>();
 builder.Services.AddScoped<LotLoadOutbound>();
 builder.Services.AddScoped<LotLoadParentWatch>();
+builder.Services.AddScoped<IGoalPlanner, LotLoadPlanner>();
+builder.Services.AddScoped<GoalProgress>();
 builder.Services.AddSingleton<INotificationSink, LoggingNotificationSink>();
 builder.Services.AddHostedService<HealthWorker>();
 builder.Services.AddHostedService<SenderWorker>();
 builder.Services.AddHostedService<CheckWorker>();
 builder.Services.AddHostedService<ArchiveWorker>();
 builder.Services.AddHostedService<InboundWorker>();
-builder.Services.AddHostedService<OutboundWorker>();
 builder.Services.AddHostedService<ParentWatchWorker>();
+builder.Services.AddHostedService<GoalProgressWorker>();
+builder.Services.AddHostedService<OutboundWorker>();
 
 var host = builder.Build();
 

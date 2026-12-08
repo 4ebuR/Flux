@@ -1,3 +1,5 @@
+using Flux.Domain.Entities;
+
 namespace Flux.Application.Ports;
 
 /// <summary>
@@ -86,3 +88,27 @@ public sealed record NotificationRequest(
     string DedupeKey,
     string Subject,
     string Body);
+
+/// <summary>
+/// Overlay учёта у поставщика до финального Finished (лот и пакеты).
+/// </summary>
+public interface ILotOverlay
+{
+    /// <summary>Строка лота с родительским ИНП.</summary>
+    Task WriteParentLotAsync(string snapshotJson, CancellationToken cancellationToken = default);
+
+    /// <summary>Пакеты до SendBatch (index = packetGuid).</summary>
+    Task WritePacketsAsync(string snapshotJson, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Планировщик одной цели. Не вызывает SOAP.
+/// </summary>
+public interface IGoalPlanner
+{
+    /// <summary>Тип цели, например LotLoad.</summary>
+    string GoalType { get; }
+
+    /// <summary>Один тик: создать шаги, закрыть цель, скорректировать снимок.</summary>
+    Task ProgressAsync(BusinessGoal goal, CancellationToken cancellationToken = default);
+}

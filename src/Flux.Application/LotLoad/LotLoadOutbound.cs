@@ -28,7 +28,9 @@ public sealed class LotLoadOutbound(IBusinessGoalRepository goals, IResultSink r
                     new GoalPublishRequest(
                         GoalTypes.LotLoad,
                         Success: status == BusinessGoalStatus.Completed,
-                        Error: status == BusinessGoalStatus.Failed ? "LotLoad failed" : null,
+                        Error: status == BusinessGoalStatus.Failed
+                            ? (snapshot.LastError ?? "LotLoad failed")
+                            : null,
                         SnapshotJson: goal.TargetParamsJson),
                     cancellationToken);
                 snapshot.WriteBackDone = true;

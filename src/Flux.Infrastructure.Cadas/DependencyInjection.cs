@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.AddScoped<ITaskSource>(sp => sp.GetRequiredService<CadasTaskAdapter>());
         services.AddScoped<IParentDirectory>(sp => sp.GetRequiredService<CadasTaskAdapter>());
         services.AddScoped<IResultSink>(sp => sp.GetRequiredService<CadasTaskAdapter>());
+        services.AddScoped<ILotOverlay>(sp => sp.GetRequiredService<CadasTaskAdapter>());
         return services;
     }
 }

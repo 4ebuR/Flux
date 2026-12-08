@@ -89,7 +89,7 @@ CheckWorker (только Check): пока не PREPARED — CheckAttemptCount++
 
 | Куда | Что |
 |---|---|
-| CADAS `DiamondPacket` | `P1`, `P2`: Weight, UsedWeight из снимка, DmdkCode=NULL, DmdkSyncState=0 |
+| CADAS `DiamondPacket` | `P1`, `P2`: Weight, UsedWeight из снимка, PositionCode=`91`+код позиции, DmdkCode=NULL, DmdkSyncState=0 |
 | `TargetParamsJson` | PacketGuid=`P1`/`P2` (те же GUID) |
 
 ---

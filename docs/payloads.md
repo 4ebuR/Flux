@@ -76,24 +76,28 @@ Planner **не** перечитывает состав лота из CADAS на 
   "boxNumber": "4412",
   "boxDate": "2026-03-01",
   "parentInp": "UIN_PARENT",
+  "lastError": null,
   "packets": [
     {
       "packetGuid": "P1",
       "weightCt": 0.50,
       "usedWeightCt": 1.20,
+      "inp": "UIN_P1",
+      "classCode": "9101",
       "subType": "TREATED_GEMSTONES"
     },
     {
       "packetGuid": "P2",
       "weightCt": 0.30,
       "usedWeightCt": 0.80,
+      "lastError": "failure text",
       "subType": "TREATED_GEMSTONES"
     }
   ]
 }
 ```
 
-Пока ведомости нет, `parentInp` нет — цель `Waiting`. Если JSON лота станет огромным — вынести пакеты в `goal_item` (план в database.md).
+Пока ведомости нет, `parentInp` нет — цель `Waiting`. `lastError` на снимке — текст для Outbound; на пакете — `failure[]` Check (overlay `DiamondPacket.DmdkLastError`). Если JSON лота станет огромным — вынести пакеты в `goal_item` (план в database.md).
 
 ### `plan_step.PlannedParamsJson` — вход **одного** SOAP
 
@@ -116,6 +120,8 @@ Planner **не** перечитывает состав лота из CADAS на 
       "type": "GEMSTONE",
       "subType": "TREATED_GEMSTONES",
       "phase": "GEMS_TREATMENT",
+      "description": "номер пакета",
+      "classCode": "9101",
       "weightCt": 0.50,
       "usedWeightCt": 1.20
     }
