@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Flux.Application.Ports;
 using Flux.Domain;
@@ -15,10 +16,16 @@ public sealed class LotLoadPlanner(
     IGiisMethodRepository methods,
     IBatchRepository batches,
     ILotOverlay overlay,
-    IClock clock) : IGoalPlanner
+    IClock clock,
+    LotLoadOptions options) : IGoalPlanner
 {
     /// <inheritdoc />
     public string GoalType => GoalTypes.LotLoad;
+
+    private static readonly JsonSerializerOptions PlannedJson = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     /// <inheritdoc />
     public async Task ProgressAsync(BusinessGoal goal, CancellationToken cancellationToken = default)
@@ -200,17 +207,34 @@ public sealed class LotLoadPlanner(
             items = chunk.Select(p => new
             {
                 index = p.PacketGuid.ToString("D"),
-                type = "GEMSTONE",
-                subType = p.SubType,
-                phase = "GEMS_TREATMENT",
+                remains = options.Remains ? "true" : "false",
                 name = p.Name ?? p.PacketGuid.ToString("D"),
                 description = p.Number,
+                type = options.Type,
+                subType = string.IsNullOrWhiteSpace(p.SubType) ? options.SubType : p.SubType,
+                phase = options.Phase,
+                process = options.Process,
+                okpd2 = options.Okpd2,
+                tnved = options.Tnved,
+                uom = options.Uom,
+                gemType = options.GemType,
                 classCode = p.ClassCode,
+                owner = new
+                {
+                    idTop = options.Owner.IdTop,
+                    ogrn = options.Owner.Ogrn,
+                    inn = options.Owner.Inn,
+                    kpp = options.Owner.Kpp,
+                },
+                quantity = p.Quantity,
                 weightCt = p.WeightCt,
                 usedWeightCt = p.UsedWeightCt,
-                quantity = p.Quantity,
+                cost = p.Cost,
+                costType = options.CostType,
+                currency = options.Currency,
+                rateVat = options.RateVat,
             }).ToArray(),
-        });
+        }, PlannedJson);
         var step = NewStep(stepId, goal.Id, wave, GiisMethodPair.SendBatch, planned, requestId, now);
         var request = NewRequest(
             requestId,

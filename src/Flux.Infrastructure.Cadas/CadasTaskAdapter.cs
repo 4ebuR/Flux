@@ -31,22 +31,13 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
             ?? throw new InvalidOperationException("ConnectionStrings:CadasDb не задан.");
     }
 
-    /// <summary>Имя таблицы с учётом Cadas:Schema. Схема проверяется, в SQL не подставляется как значение.</summary>
-    private string Table(string name)
-    {
-        var schema = _options.Schema?.Trim();
-        if (string.IsNullOrEmpty(schema))
-        {
-            return $"[{name}]";
-        }
-
-        if (schema.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_'))
-        {
-            throw new InvalidOperationException("Cadas:Schema содержит недопустимые символы.");
-        }
-
-        return $"[{schema}].[{name}]";
-    }
+    private const string TasksTable = "[dmdk].[Tasks]";
+    private const string BoxesView = "[dmdk].[Boxes4BA]";
+    private const string DiamondLotTable = "[dmdk].[DiamondLot]";
+    private const string DiamondPacketTable = "[dmdk].[DiamondPacket]";
+    private const string ResultPackagesTable = "[Core].[ResultPackages]";
+    private const string DiamondsView = "[dmdk].[Diamonds]";
+    private const string LotsTable = "[Diamonds].[Lots]";
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<ReadyTask>> GetReadyTasksAsync(
@@ -65,7 +56,7 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
         {
             cmd.CommandText = $"""
                 SELECT TaskGUID, MainItemGUID
-                FROM {Table("Tasks")}
+                FROM {TasksTable}
                 WHERE TaskStateID = @state AND TaskTypeID = @type AND IsInError = 0
                 """;
             cmd.Parameters.AddWithValue("@state", _options.ReadyTaskStateId);
@@ -104,7 +95,7 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
         await connection.OpenAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
-            UPDATE {Table("Tasks")}
+            UPDATE {TasksTable}
             SET TaskStateID = @claim
             WHERE TaskGUID = @id AND TaskStateID = @ready AND IsInError = 0
             """;
@@ -156,7 +147,7 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
         if (request.Success)
         {
             cmd.CommandText = $"""
-                UPDATE {Table("Tasks")}
+                UPDATE {TasksTable}
                 SET TaskStateID = @finished, IsInError = 0, LastError = NULL
                 WHERE TaskGUID = @id
                 """;
@@ -166,7 +157,7 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
         else
         {
             cmd.CommandText = $"""
-                UPDATE {Table("Tasks")}
+                UPDATE {TasksTable}
                 SET IsInError = 1, LastError = @err
                 WHERE TaskGUID = @id
                 """;
@@ -224,7 +215,7 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
             cmd.CommandText = $"""
                 SELECT OriginalPackageGUID, LegacyPackageNumber, LegacyPackageDate,
                        SubLotNumber, WeightForProduction, OwnershipID
-                FROM {Table("CadasDiamondLots")}
+                FROM {LotsTable}
                 WHERE DiamondLotGUID = @lot
                 """;
             cmd.Parameters.AddWithValue("@lot", lotGuid);
@@ -272,8 +263,8 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
         {
             cmd.CommandText = $"""
                 SELECT Weight, RoughDiamondWeight, DiamondName, CurrentPacketNumber,
-                       QuantityOfDiamonds, DiamondState, DmdkCode, GohranPositionCode, OwnershipID
-                FROM {Table("CadasDiamonds")}
+                       QuantityOfDiamonds, DiamondState, DmdkCode, GohranPositionCode, OwnershipID, Cost
+                FROM {DiamondsView}
                 WHERE DiamondLotGUID = @lot
                 """;
             cmd.Parameters.AddWithValue("@lot", lotGuid);
@@ -299,16 +290,19 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
                 snapshot.Packets.Add(new LotLoadPacketSnapshot
                 {
                     PacketGuid = Guid.NewGuid(),
-                    Name = reader.IsDBNull(2) ? null : reader.GetString(2),
-                    Number = reader.IsDBNull(3) ? null : Convert.ToString(reader.GetValue(3), CultureInfo.InvariantCulture),
+                    Name = reader.IsDBNull(2) ? null : reader.GetString(2).Trim(),
+                    Number = reader.IsDBNull(3) ? null : Convert.ToString(reader.GetValue(3), CultureInfo.InvariantCulture)?.Trim(),
                     WeightCt = weight,
                     UsedWeightCt = used,
                     Quantity = reader.IsDBNull(4) ? 1 : Convert.ToInt32(reader.GetValue(4), CultureInfo.InvariantCulture),
-                    Inp = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    Inp = reader.IsDBNull(6) ? null : reader.GetString(6)?.Trim(),
                     ClassCode = string.IsNullOrWhiteSpace(position) ? null : "91" + position,
                     OwnershipId = reader.IsDBNull(8)
                         ? snapshot.OwnershipId
                         : Convert.ToInt32(reader.GetValue(8), CultureInfo.InvariantCulture),
+                    Cost = reader.IsDBNull(9)
+                        ? null
+                        : Convert.ToDecimal(reader.GetValue(9), CultureInfo.InvariantCulture),
                 });
             }
         }
@@ -329,7 +323,7 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             SELECT Number, DateCreate
-            FROM {Table("CadasResultPackages")}
+            FROM {ResultPackagesTable}
             WHERE ResultPackageGUID = @id
             """;
         cmd.Parameters.AddWithValue("@id", originPackageGuid);
@@ -353,7 +347,7 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             SELECT TOP 1 DmdkCode
-            FROM {Table("Boxes4BA")}
+            FROM {BoxesView}
             WHERE BoxNumber = @num
               AND CONVERT(date, BoxDate) = CONVERT(date, @dt)
               AND DmdkCode IS NOT NULL
@@ -373,15 +367,15 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
         CancellationToken cancellationToken)
     {
         await using var cmd = connection.CreateCommand();
-        var lots = Table("DiamondLots");
+        var lots = DiamondLotTable;
         cmd.CommandText = $"""
-            IF EXISTS (SELECT 1 FROM {lots} WHERE DiamondLotGUID = @id OR DiamondLotUUID = @id)
+            IF EXISTS (SELECT 1 FROM {lots} WHERE DiamondLotGUID = @id)
             BEGIN
                 UPDATE {lots}
                 SET DmdkCode = COALESCE(@inp, DmdkCode),
                     BoxNumber = COALESCE(@box, BoxNumber),
                     BoxDate = COALESCE(@boxDate, BoxDate)
-                WHERE DiamondLotGUID = @id OR DiamondLotUUID = @id
+                WHERE DiamondLotGUID = @id
             END
             ELSE
             BEGIN
@@ -417,7 +411,7 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
         CancellationToken cancellationToken)
     {
         await using var cmd = connection.CreateCommand();
-        var packets = Table("DiamondPackets");
+        var packets = DiamondPacketTable;
         cmd.CommandText = $"""
             IF EXISTS (SELECT 1 FROM {packets} WHERE DiamondPacketGUID = @id)
             BEGIN

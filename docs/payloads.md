@@ -109,6 +109,16 @@ Planner **не** перечитывает состав лота из CADAS на 
 { "uin": "UIN_PARENT" }
 ```
 
+Другие ключи того же метода, ровно один на запрос. `page` и `size` необязательны для любого ключа, в том числе для `uin`:
+
+```json
+{ "setId": "INP_ВЕДОМОСТИ", "page": 1, "size": 100 }
+{ "protocolCertGemId": "НОМЕР_ПРОТОКОЛА", "page": 1, "size": 100 }
+{ "specificationId": "НОМЕР_СПЕЦИФИКАЦИИ", "page": 1, "size": 100 }
+```
+
+В XML это `UIN_INP`, `setID`, `protocolCertGemID`, `specificationID`.
+
 Волна SendBatch (только то, что в этой пачке, не весь лот):
 
 ```json
@@ -121,7 +131,11 @@ Planner **не** перечитывает состав лота из CADAS на 
       "subType": "TREATED_GEMSTONES",
       "phase": "GEMS_TREATMENT",
       "description": "номер пакета",
-      "classCode": "9101",
+      "classCode": "917810025300301",
+      "okpd2": "32.12.11.121",
+      "tnved": "7102.39.000.0",
+      "gemType": "DIAMOND",
+      "cost": 8.0,
       "weightCt": 0.50,
       "usedWeightCt": 1.20
     }
@@ -129,7 +143,7 @@ Planner **не** перечитывает состав лота из CADAS на 
 }
 ```
 
-Множитель 20000 в этот JSON **не кладём**: адаптер берёт его из каталога метода. В шаге — караты, как в CADAS.
+Множитель массы 20000 и стоимости 10000 в этот JSON **не кладём**: адаптер применяет их сам. `cost` — сумма из `dmdk.Diamonds.Cost` до умножения. `classCode` — готовый `PositionCode`, без приставки `91`. OKPD2, TNVED, владелец, тип камня и валюта приходят из секции `LotLoad` настроек.
 
 ### `plan_step.ObservedResultJson` — разобранный Check для Planner
 

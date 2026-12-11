@@ -21,6 +21,8 @@ builder.Configuration
 var fluxConnectionString = builder.Configuration.GetConnectionString("FluxDb")
     ?? throw new InvalidOperationException("ConnectionStrings:FluxDb не задан в конфигурации.");
 
+builder.Services.Configure<LotLoadOptions>(builder.Configuration.GetSection(LotLoadOptions.SectionName));
+builder.Services.AddScoped(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<LotLoadOptions>>().Value);
 builder.Services.Configure<WorkersOptions>(builder.Configuration.GetSection(WorkersOptions.SectionName));
 builder.Services.AddFluxPersistence(fluxConnectionString);
 builder.Services.AddFluxGiis(builder.Configuration);
@@ -35,10 +37,13 @@ builder.Services.AddHostedService<HealthWorker>();
 builder.Services.AddHostedService<SenderWorker>();
 builder.Services.AddHostedService<CheckWorker>();
 builder.Services.AddHostedService<ArchiveWorker>();
-builder.Services.AddHostedService<InboundWorker>();
-builder.Services.AddHostedService<ParentWatchWorker>();
-builder.Services.AddHostedService<GoalProgressWorker>();
-builder.Services.AddHostedService<OutboundWorker>();
+if (builder.Configuration.GetValue("Workers:EnableCadasWorkers", false))
+{
+    builder.Services.AddHostedService<InboundWorker>();
+    builder.Services.AddHostedService<ParentWatchWorker>();
+    builder.Services.AddHostedService<GoalProgressWorker>();
+    builder.Services.AddHostedService<OutboundWorker>();
+}
 
 var host = builder.Build();
 

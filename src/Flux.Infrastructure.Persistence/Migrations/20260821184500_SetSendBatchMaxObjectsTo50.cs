@@ -14,23 +14,15 @@ namespace Flux.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.UpdateData(
-                table: "giis_method",
-                keyColumn: "MethodName",
-                keyValue: "SendBatch",
-                column: "MaxObjects",
-                value: 50);
+            migrationBuilder.Sql(
+                "UPDATE giis_method SET MaxObjects = 50 WHERE MethodName = 'SendBatch'");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.UpdateData(
-                table: "giis_method",
-                keyColumn: "MethodName",
-                keyValue: "SendBatch",
-                column: "MaxObjects",
-                value: 100);
+            migrationBuilder.Sql(
+                "UPDATE giis_method SET MaxObjects = 100 WHERE MethodName = 'SendBatch'");
         }
     }
 }

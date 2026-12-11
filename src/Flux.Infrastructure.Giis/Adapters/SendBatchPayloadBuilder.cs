@@ -55,53 +55,122 @@ public sealed class SendBatchPayloadBuilder : IGiisPayloadBuilder
         var description = OptionalString(item, "description") ?? index;
         var okpd2 = OptionalString(item, "okpd2") ?? OptionalString(item, "OKPD2");
         var tnved = OptionalString(item, "tnved") ?? OptionalString(item, "TNVED");
-        var classCode = OptionalString(item, "classCode") ?? description;
+        var classCode = OptionalString(item, "classCode");
         var gemType = OptionalString(item, "gemType") ?? "DIAMOND";
+        var process = OptionalString(item, "process") ?? "STORED";
+        var remains = OptionalString(item, "remains") ?? "false";
+        var uom = OptionalString(item, "uom") ?? GiisMass.UnitCtm;
         var quantity = OptionalInt(item, "quantity") ?? 1;
         var weightCt = RequiredDecimal(item, "weightCt");
         var usedWeightCt = item.TryGetProperty("usedWeightCt", out _)
             ? RequiredDecimal(item, "usedWeightCt")
             : weightCt;
-        var weightRaw = GiisMass.ToRaw(weightCt);
-        var usedRaw = GiisMass.ToRaw(usedWeightCt);
+        var weight = GiisMass.ToRaw(weightCt);
+        var used = GiisMass.ToRaw(usedWeightCt);
 
         sb.Append("<batch>");
         Field(sb, "index", index);
-        Field(sb, "remains", "false");
-        Field(sb, "name", name);
-        Field(sb, "description", description);
+        Field(sb, "remains", remains);
+        Field(sb, "name", name.Trim());
+        Field(sb, "description", description.Trim());
         Field(sb, "type", type);
         Field(sb, "subType", subType);
         Field(sb, "phase", phase);
-        Field(sb, "process", "STORED");
-        Field(sb, "status", "STORING");
-        if (!string.IsNullOrWhiteSpace(okpd2))
-        {
-            Field(sb, "OKPD2", okpd2);
-        }
-
-        if (!string.IsNullOrWhiteSpace(tnved))
-        {
-            Field(sb, "TNVED", tnved);
-        }
-
+        Field(sb, "process", process);
+        WriteIf(sb, "OKPD2", okpd2);
+        WriteIf(sb, "TNVED", tnved);
+        AppendOwner(sb, item);
         Field(sb, "quantity", quantity.ToString(CultureInfo.InvariantCulture));
-        Field(sb, "weight", weightRaw.ToString(CultureInfo.InvariantCulture));
-        Field(sb, "uom", GiisMass.UnitCtm);
-
-        sb.Append("<Item xmlns=\"").Append(GiisXml.BatchNs).Append("\">");
-        sb.Append("<type>").Append(GiisXml.Escape(gemType)).Append("</type>");
-        sb.Append("<classCode>").Append(GiisXml.Escape(classCode)).Append("</classCode>");
-        sb.Append("<weightRaw>").Append(usedRaw.ToString(CultureInfo.InvariantCulture)).Append("</weightRaw>");
-        sb.Append("</Item>");
-
-        sb.Append("<parentList xmlns=\"").Append(GiisXml.BatchNs).Append("\">");
-        sb.Append("<UIN_INP>").Append(GiisXml.Escape(parentInp)).Append("</UIN_INP>");
-        sb.Append("<uom>").Append(GiisMass.UnitCtm).Append("</uom>");
-        sb.Append("<weight>").Append(weightRaw.ToString(CultureInfo.InvariantCulture)).Append("</weight>");
-        sb.Append("<weightRaw>").Append(usedRaw.ToString(CultureInfo.InvariantCulture)).Append("</weightRaw>");
-        sb.Append("</parentList>");
+        Field(sb, "weight", weight.ToString(CultureInfo.InvariantCulture));
+        Field(sb, "uom", uom);
+        AppendGemstone(sb, gemType, classCode, used);
+        AppendCost(sb, item);
+        AppendParent(sb, parentInp, uom, weight, used);
         sb.Append("</batch>");
+    }
+
+    private static void AppendOwner(StringBuilder sb, JsonElement item)
+    {
+        if (!item.TryGetProperty("owner", out var owner))
+        {
+            return;
+        }
+
+        var idTop = OptionalString(owner, "idTop");
+        var ogrn = OptionalString(owner, "ogrn");
+        var inn = OptionalString(owner, "inn");
+        var kpp = OptionalString(owner, "kpp");
+        if (string.IsNullOrWhiteSpace(idTop))
+        {
+            return;
+        }
+
+        sb.Append("<owner xmlns=\"").Append(GiisXml.BatchNs).Append("\">");
+        sb.Append("<legal xmlns=\"").Append(GiisXml.ContractorNs).Append("\">");
+        Bare(sb, "IDTOP", idTop);
+        Bare(sb, "OGRN", ogrn);
+        Bare(sb, "INN", inn);
+        Bare(sb, "KPP", kpp);
+        sb.Append("</legal></owner>");
+    }
+
+    private static void AppendGemstone(StringBuilder sb, string gemType, string? classCode, long usedRaw)
+    {
+        sb.Append("<batchGemstone xmlns=\"").Append(GiisXml.BatchNs).Append("\">");
+        Bare(sb, "type", gemType);
+        if (!string.IsNullOrWhiteSpace(classCode))
+        {
+            Bare(sb, "classCode", classCode.Trim());
+        }
+
+        Bare(sb, "weightRaw", usedRaw.ToString(CultureInfo.InvariantCulture));
+        sb.Append("</batchGemstone>");
+    }
+
+    private static void AppendCost(StringBuilder sb, JsonElement item)
+    {
+        if (!item.TryGetProperty("cost", out var costEl) || !costEl.TryGetDecimal(out var cost))
+        {
+            return;
+        }
+
+        var type = OptionalString(item, "costType") ?? "P_REPORTEDVALUE";
+        var currency = OptionalString(item, "currency") ?? "USD";
+        var rateVat = OptionalString(item, "rateVat") ?? "NDS_NULL";
+        sb.Append("<costList xmlns=\"").Append(GiisXml.BatchNs).Append("\">");
+        Bare(sb, "type", type);
+        Bare(sb, "currency", currency);
+        Bare(sb, "amount", GiisMoney.ToMinor(cost).ToString(CultureInfo.InvariantCulture));
+        Bare(sb, "rateVAT", rateVat);
+        sb.Append("</costList>");
+    }
+
+    private static void AppendParent(StringBuilder sb, string parentInp, string uom, long weight, long usedRaw)
+    {
+        sb.Append("<parentList xmlns=\"").Append(GiisXml.BatchNs).Append("\">");
+        Bare(sb, "UIN_INP", parentInp);
+        Bare(sb, "weight", weight.ToString(CultureInfo.InvariantCulture));
+        Bare(sb, "uom", uom);
+        Bare(sb, "weightRaw", usedRaw.ToString(CultureInfo.InvariantCulture));
+        sb.Append("</parentList>");
+    }
+
+    private static void WriteIf(StringBuilder sb, string name, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            Field(sb, name, value);
+        }
+    }
+
+    private static void Bare(StringBuilder sb, string name, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        sb.Append('<').Append(name).Append('>').Append(GiisXml.Escape(value)).Append("</").Append(name).Append('>');
     }
 
     private static void Field(StringBuilder sb, string name, string value) =>

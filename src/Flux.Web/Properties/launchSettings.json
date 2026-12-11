@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "Flux.Web": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5088",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "dotnetRunMessages": true
+    }
+  }
+}

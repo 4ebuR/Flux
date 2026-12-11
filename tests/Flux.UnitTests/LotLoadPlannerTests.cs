@@ -299,7 +299,8 @@ public class LotLoadPlannerTests
                 new FakeMethods(maxObjects),
                 Batches,
                 Overlay,
-                new FakeClock());
+                new FakeClock(),
+                new LotLoadOptions());
         }
     }
 
@@ -439,5 +440,17 @@ public class LotLoadPlannerTests
             DateTimeOffset utcNow,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(0);
+
+        public Task<IReadOnlyList<GisRequest>> ListRecentByMethodAsync(
+            string methodName,
+            int take,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<GisRequest>>([]);
+
+        public Task<IReadOnlyList<GisRequestArchive>> ListRecentArchiveByMethodAsync(
+            string methodName,
+            int take,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<GisRequestArchive>>([]);
     }
 }

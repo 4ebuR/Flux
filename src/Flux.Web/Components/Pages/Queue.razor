@@ -1,0 +1,200 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IDisposable
+@inject GiisReadInquiry Inquiry
+
+<div class="top">
+    <strong>Интеграция с ГИИС ДМДК</strong>
+    <span>Запрос SendGetBatch. В CADAS ничего не пишется.</span>
+</div>
+
+<div class="page">
+    <h1>Очередь запросов</h1>
+    <p class="hint">Чтение партии. Отправку и Check выполняет служба WorkerHost.</p>
+
+    <div class="card">
+        <div class="row">
+            <label>
+                Ключ
+                <select @bind="keyName">
+                    <option value="uin">UIN_INP</option>
+                    <option value="setId">setID</option>
+                </select>
+            </label>
+            <label>
+                Значение
+                <input @bind="keyValue" />
+            </label>
+            <label>
+                page
+                <input @bind="pageText" />
+            </label>
+            <label>
+                size
+                <input @bind="sizeText" />
+            </label>
+            <button @onclick="SubmitAsync" disabled="@busy">Отправить</button>
+            <button class="ghost" @onclick="ReloadAsync">Обновить</button>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(formError))
+        {
+            <div class="error">@formError</div>
+        }
+    </div>
+
+    <div class="card">
+        <table>
+            <thead>
+                <tr>
+                    <th>Где</th>
+                    <th>Статус</th>
+                    <th>ГИИС</th>
+                    <th>Ключ</th>
+                    <th>messageId</th>
+                    <th>Check</th>
+                    <th>Ошибка</th>
+                    <th>Обновлён</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    <tr class="@(selected?.Id == row.Id ? "selected" : null)" @onclick="() => Select(row)">
+                        <td>@row.Place</td>
+                        <td><span class="badge @StatusClass(row.Status)">@StatusText(row.Status)</span></td>
+                        <td>@row.GiisStatus</td>
+                        <td>@row.SourceDocument</td>
+                        <td>@row.MessageId</td>
+                        <td>@row.CheckAttemptCount</td>
+                        <td>@row.ErrorCode</td>
+                        <td>@row.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (selected is not null)
+    {
+        <div class="card">
+            <h2>Ответ Check</h2>
+            <pre>@(string.IsNullOrWhiteSpace(selected.CheckResponseXml) ? "Пока нет ответа Check." : selected.CheckResponseXml)</pre>
+        </div>
+    }
+</div>
+
+@code {
+    private string keyName = "uin";
+    private string keyValue = "";
+    private string pageText = "";
+    private string sizeText = "";
+    private string? formError;
+    private bool busy;
+    private List<GiisRequestRow> rows = [];
+    private GiisRequestRow? selected;
+    private PeriodicTimer? timer;
+    private CancellationTokenSource? loop;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+        loop = new CancellationTokenSource();
+        timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        _ = RefreshLoop(loop.Token);
+    }
+
+    private async Task RefreshLoop(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (timer is not null && await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await ReloadAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        var fresh = await Inquiry.ListAsync(40);
+        rows = fresh.ToList();
+        if (selected is not null)
+        {
+            selected = rows.FirstOrDefault(x => x.Id == selected.Id);
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        formError = null;
+        busy = true;
+        try
+        {
+            int? page = ParseOptional(pageText, "page");
+            int? size = ParseOptional(sizeText, "size");
+            await Inquiry.SubmitAsync(keyName, keyValue, page, size);
+            keyValue = "";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            formError = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static int? ParseOptional(string text, string name)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        if (!int.TryParse(text.Trim(), out var number) || number < 1)
+        {
+            throw new InvalidOperationException($"{name} должно быть целым числом от 1.");
+        }
+
+        return number;
+    }
+
+    private void Select(GiisRequestRow row) => selected = row;
+
+    private static string StatusText(GisRequestStatus status) => status switch
+    {
+        GisRequestStatus.New => "Новый",
+        GisRequestStatus.SentToProxy => "Отправлен",
+        GisRequestStatus.Processing => "В обработке",
+        GisRequestStatus.Success => "Успех",
+        GisRequestStatus.PartialSuccess => "Частичный успех",
+        GisRequestStatus.Error => "Ошибка",
+        GisRequestStatus.Stopped => "Остановлен",
+        _ => status.ToString(),
+    };
+
+    private static string StatusClass(GisRequestStatus status) => status switch
+    {
+        GisRequestStatus.New => "s-new",
+        GisRequestStatus.SentToProxy => "s-sent",
+        GisRequestStatus.Processing => "s-run",
+        GisRequestStatus.Success => "s-ok",
+        GisRequestStatus.PartialSuccess => "s-part",
+        GisRequestStatus.Error => "s-err",
+        GisRequestStatus.Stopped => "s-stop",
+        _ => "",
+    };
+
+    public void Dispose()
+    {
+        loop?.Cancel();
+        timer?.Dispose();
+        loop?.Dispose();
+    }
+}
