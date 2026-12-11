@@ -30,4 +30,16 @@ public interface IGisRequestRepository
     /// Переносит терминальные строки в архив и удаляет их из очереди Check.
     /// </summary>
     Task<int> ArchiveTerminalAsync(int take, DateTimeOffset utcNow, CancellationToken cancellationToken = default);
+
+    /// <summary>Последние запросы метода, новые сверху. Для экрана, не для Sender.</summary>
+    Task<IReadOnlyList<GisRequest>> ListRecentByMethodAsync(
+        string methodName,
+        int take,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Последние архивные запросы метода, новые сверху.</summary>
+    Task<IReadOnlyList<GisRequestArchive>> ListRecentArchiveByMethodAsync(
+        string methodName,
+        int take,
+        CancellationToken cancellationToken = default);
 }

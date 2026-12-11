@@ -7,6 +7,7 @@ internal static class GiisXml
 {
     internal const string ExchangeNs = "urn://xsd.dmdk.goznak.ru/exchange/3.0";
     internal const string BatchNs = "urn://xsd.dmdk.goznak.ru/batch/3.0";
+    internal const string ContractorNs = "urn://xsd.dmdk.goznak.ru/contractor/3.0";
     internal const string SoapEnvNs = "http://schemas.xmlsoap.org/soap/envelope/";
 
     internal static string Escape(string value) =>

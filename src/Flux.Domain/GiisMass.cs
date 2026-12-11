@@ -18,3 +18,16 @@ public static class GiisMass
     /// <summary>Целое ГИИС → караты.</summary>
     public static decimal ToCarats(long weightRaw) => weightRaw / (decimal)CaratMultiplier;
 }
+
+/// <summary>
+/// Стоимость в XML ГИИС: сумма × 10000.
+/// </summary>
+public static class GiisMoney
+{
+    /// <summary>Множитель amount.</summary>
+    public const int Scale = 10000;
+
+    /// <summary>Сумма из CADAS → целое amount.</summary>
+    public static long ToMinor(decimal amount) =>
+        (long)Math.Round(amount * Scale, MidpointRounding.AwayFromZero);
+}

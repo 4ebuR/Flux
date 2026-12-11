@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -12,6 +13,7 @@ public sealed class LotLoadSnapshot
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         WriteIndented = false,
     };
 
@@ -71,7 +73,21 @@ public sealed class LotLoadSnapshot
         $"LotLoad|parent-missing|{BoxNumber}|{BoxDate}";
 
     /// <summary>Сериализация в TargetParamsJson.</summary>
-    public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
+    public string ToJson()
+    {
+        TrimText();
+        return JsonSerializer.Serialize(this, JsonOptions);
+    }
+
+    private void TrimText()
+    {
+        foreach (var packet in Packets)
+        {
+            packet.Name = string.IsNullOrWhiteSpace(packet.Name) ? null : packet.Name.Trim();
+            packet.Number = string.IsNullOrWhiteSpace(packet.Number) ? null : packet.Number.Trim();
+            packet.ClassCode = string.IsNullOrWhiteSpace(packet.ClassCode) ? null : packet.ClassCode.Trim();
+        }
+    }
 
     /// <summary>Разбор снимка. Пустой JSON — пустой снимок.</summary>
     public static LotLoadSnapshot Parse(string json)
@@ -118,8 +134,11 @@ public sealed class LotLoadPacketSnapshot
     /// <summary>Подтип XML ГИИС.</summary>
     public string SubType { get; set; } = "TREATED_GEMSTONES";
 
-    /// <summary>classCode XML: 91 + код позиции.</summary>
+    /// <summary>Полный classCode. При чтении GohranPositionCode к нему уже добавлено 91.</summary>
     public string? ClassCode { get; set; }
+
+    /// <summary>Стоимость из представления камней, в валюте, до × 10000.</summary>
+    public decimal? Cost { get; set; }
 
     /// <summary>Владелец пакета у поставщика.</summary>
     public int? OwnershipId { get; set; }

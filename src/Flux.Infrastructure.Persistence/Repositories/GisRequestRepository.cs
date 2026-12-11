@@ -84,4 +84,28 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
 
         return due.Count;
     }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<GisRequest>> ListRecentByMethodAsync(
+        string methodName,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        await db.GisRequests
+            .AsNoTracking()
+            .Where(x => x.MethodName == methodName)
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<GisRequestArchive>> ListRecentArchiveByMethodAsync(
+        string methodName,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        await db.GisRequestArchives
+            .AsNoTracking()
+            .Where(x => x.MethodName == methodName)
+            .OrderByDescending(x => x.ArchivedAt)
+            .Take(take)
+            .ToListAsync(cancellationToken);
 }

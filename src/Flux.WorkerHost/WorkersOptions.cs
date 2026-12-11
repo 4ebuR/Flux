@@ -52,4 +52,10 @@ public sealed class WorkersOptions
 
     /// <summary>Сколько целей Planning/Executing за тик.</summary>
     public int GoalProgressBatchSize { get; set; } = 10;
+
+    /// <summary>
+    /// Захват задач CADAS, ожидание ведомости, планировщик лота и запись результата в CADAS.
+    /// Пока выключено: служба только шлёт и проверяет уже созданные gis_request.
+    /// </summary>
+    public bool EnableCadasWorkers { get; set; }
 }

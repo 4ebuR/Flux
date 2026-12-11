@@ -19,7 +19,4 @@ public sealed class CadasOptions
 
     /// <summary>TaskState Finished у поставщика.</summary>
     public int FinishedTaskStateId { get; set; } = 100;
-
-    /// <summary>SQL-схема таблиц CADAS. Пусто — имена без схемы, схема по умолчанию логина.</summary>
-    public string Schema { get; set; } = "dmdk";
 }
