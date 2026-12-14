@@ -10,38 +10,64 @@
 </div>
 
 <div class="page">
-    <h1>Очередь запросов</h1>
-    <p class="hint">Чтение партии. Отправку и Check выполняет служба WorkerHost.</p>
+    <div class="page-head">
+        <div>
+            <h1>Очередь запросов</h1>
+            <p class="hint">Чтение партии. Отправку и Check выполняет служба WorkerHost.</p>
+        </div>
+        <button type="button" class="btn ghost" @onclick="ReloadAsync">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                <path d="M13.6 2.8v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            Обновить
+        </button>
+    </div>
+
+    <div class="counters">
+        <button type="button" class="counter @(statusFilter is null ? "active" : null)" @onclick="() => SetStatus(null)">
+            <span class="num">@Total</span>
+            <span class="lbl">Все запросы</span>
+        </button>
+        @foreach (var item in CounterOrder)
+        {
+            <button type="button" class="counter @(statusFilter == item ? "active" : null)" @onclick="() => SetStatus(item)">
+                <span class="num @ToneClass(item)">@Count(item)</span>
+                <span class="lbl">@StatusText(item)</span>
+            </button>
+        }
+    </div>
 
     <div class="card">
-        <div class="row">
-            <label>
+        <div class="fields">
+            <label class="field key">
                 Ключ
-                <select class="key-select" @bind="keyName">
+                <select @bind="keyName">
                     <option value="uin">УИН/ИНП партии</option>
                     <option value="setId">ИНП партии комплектации</option>
                 </select>
             </label>
-            <label>
+            <label class="field grow">
                 Значение
                 <input @bind="keyValue" />
             </label>
-            <label>
+            <label class="field narrow">
                 Номер страницы
                 <input @bind="pageText" />
             </label>
-            <label>
+            <label class="field narrow">
                 Размер страницы
                 <input @bind="sizeText" placeholder="не обязательно" />
             </label>
-            <button @onclick="SubmitAsync" disabled="@busy">Отправить</button>
-            <button class="ghost" @onclick="ReloadAsync">Обновить</button>
-        </div>
-        <div class="row" style="margin-top: 12px;">
-            <label>
+            <div class="split"></div>
+            <label class="field search">
                 Поиск
                 <input @bind="searchText" @bind:event="oninput" placeholder="REQ, ИНП или messageId" />
             </label>
+        </div>
+        <div class="actions">
+            <button type="button" class="btn" @onclick="SubmitAsync" disabled="@busy">Отправить</button>
+            <button type="button" class="btn ghost" @onclick="ClearAsync">Очистить</button>
         </div>
         @if (!string.IsNullOrWhiteSpace(formError))
         {
@@ -49,21 +75,7 @@
         }
     </div>
 
-    <div class="counters">
-        <button class="counter @(statusFilter is null ? "active" : null)" @onclick="() => SetStatus(null)">
-            <strong>@Total</strong>
-            <span>Все запросы</span>
-        </button>
-        @foreach (var item in CounterOrder)
-        {
-            <button class="counter @(statusFilter == item ? "active" : null)" @onclick="() => SetStatus(item)">
-                <strong>@Count(item)</strong>
-                <span>@StatusText(item)</span>
-            </button>
-        }
-    </div>
-
-    <div class="card">
+    <div class="card table-card">
         <table>
             <thead>
                 <tr>
@@ -84,8 +96,8 @@
                 {
                     <tr class="@(highlightId == row.Id ? "selected" : null)" @onclick="() => highlightId = row.Id">
                         <td>
-                            <button class="link" @onclick="() => Open(row)" @onclick:stopPropagation="true">REQ-@row.SeqId</button>
-                            <div class="sub">@ShortMessage(row.MessageId)</div>
+                            <button type="button" class="link" @onclick="() => Open(row)" @onclick:stopPropagation="true">REQ-@row.SeqId</button>
+                            <span class="stack"><span class="muted">@ShortMessage(row.MessageId)</span></span>
                         </td>
                         <td>@row.Place</td>
                         <td><span class="badge @StatusClass(row.Status)">@StatusText(row.Status)</span></td>
@@ -93,18 +105,18 @@
                         <td>@row.KeyName</td>
                         <td>@row.SourceDocument</td>
                         <td>
-                            <div class="stack">
+                            <span class="stack">
                                 <span>@row.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
-                                <span class="sub">@row.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
-                            </div>
+                                <span class="muted">@row.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                            </span>
                         </td>
                         <td>@Duration(row)</td>
                         <td>@row.CheckAttemptCount/@MaxAttempts</td>
                         <td>
-                            <div class="stack">
+                            <span class="stack">
                                 <span>@row.ErrorCode</span>
-                                <span class="sub">@row.ErrorText</span>
-                            </div>
+                                <span class="muted">@row.ErrorText</span>
+                            </span>
                         </td>
                     </tr>
                 }
@@ -117,52 +129,79 @@
 {
     <div class="backdrop" @onclick="Close">
         <div class="drawer" @onclick:stopPropagation="true">
-            <div class="row" style="justify-content: space-between;">
-                <h2 style="margin: 0;">REQ-@opened.SeqId</h2>
-                <button class="ghost" @onclick="Close">Закрыть</button>
+            <div class="drawer-head">
+                <div>
+                    <h2>REQ-@opened.SeqId</h2>
+                    <p>@opened.KeyName · @opened.SourceDocument</p>
+                </div>
+                <button type="button" class="icon" @onclick="Close" aria-label="Закрыть">
+                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                        <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                    </svg>
+                </button>
             </div>
-            <p class="hint">@opened.KeyName · @opened.SourceDocument</p>
             <div class="tabs">
-                <button class="@(tab == "overview" ? "active" : null)" @onclick='() => tab = "overview"'>Обзор</button>
-                <button class="@(tab == "history" ? "active" : null)" @onclick='() => tab = "history"'>История попыток</button>
-                <button class="@(tab == "xml" ? "active" : null)" @onclick='() => tab = "xml"'>XML</button>
+                <button type="button" class="tab @(tab == "overview" ? "active" : null)" @onclick='() => tab = "overview"'>Обзор</button>
+                <button type="button" class="tab @(tab == "history" ? "active" : null)" @onclick='() => tab = "history"'>История попыток</button>
+                <button type="button" class="tab @(tab == "xml" ? "active" : null)" @onclick='() => tab = "xml"'>XML</button>
             </div>
-            @if (tab == "overview")
-            {
-                @if (opened.KeyName is "UIN_INP" or "setID")
+            <div class="drawer-body">
+                @if (tab == "overview")
                 {
-                    <div class="drawer-actions">
-                        <button @onclick="RepeatAsync" disabled="@busy">Повторить отправку</button>
+                    <div class="facts">
+                        <div><span>Метод ГИИС</span><span>SendGetBatch</span></div>
+                        <div><span>Статус</span><span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span></div>
+                        <div><span>Статус ГИИС</span><span>@opened.GiisStatus</span></div>
+                        <div><span>Тип ключа</span><span>@opened.KeyName</span></div>
+                        <div><span>Ключ</span><span>@opened.SourceDocument</span></div>
+                        <div><span>messageId</span><span>@opened.MessageId</span></div>
+                        <div><span>Создан</span><span>@opened.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span></div>
+                        <div><span>Обновлён</span><span class="muted">@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span></div>
+                        <div><span>Длительность</span><span>@Duration(opened)</span></div>
+                        <div><span>Попытки</span><span>@opened.CheckAttemptCount из @MaxAttempts</span></div>
+                        <div><span>Ошибка</span><span>@opened.ErrorCode<br /><span class="muted">@opened.ErrorText</span></span></div>
                     </div>
                 }
-                <table>
-                    <tbody>
-                        <tr><th>Метод ГИИС</th><td>SendGetBatch</td></tr>
-                        <tr><th>Статус</th><td>@StatusText(opened.Status)</td></tr>
-                        <tr><th>Статус ГИИС</th><td>@opened.GiisStatus</td></tr>
-                        <tr><th>Тип ключа</th><td>@opened.KeyName</td></tr>
-                        <tr><th>Ключ</th><td>@opened.SourceDocument</td></tr>
-                        <tr><th>messageId</th><td>@opened.MessageId</td></tr>
-                        <tr><th>Создан</th><td>@opened.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td></tr>
-                        <tr><th>Обновлён</th><td>@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td></tr>
-                        <tr><th>Длительность</th><td>@Duration(opened)</td></tr>
-                        <tr><th>Попытки</th><td>@opened.CheckAttemptCount из @MaxAttempts</td></tr>
-                        <tr><th>Ошибка</th><td>@opened.ErrorCode<br />@opened.ErrorText</td></tr>
-                    </tbody>
-                </table>
-            }
-            else if (tab == "history")
+                else if (tab == "history")
+                {
+                    <p class="hint">Сохраняется последний ответ Check и число попыток, не каждый промежуточный опрос.</p>
+                    <div class="attempt">
+                        <span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span>
+                        <span class="muted">@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                        <p>@opened.CheckAttemptCount из @MaxAttempts</p>
+                        @if (!string.IsNullOrWhiteSpace(opened.ErrorText))
+                        {
+                            <p>@opened.ErrorText</p>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="xml-bar">
+                        <button type="button" class="btn ghost" @onclick="CopyXml">
+                            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                                <rect x="6" y="6" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                                <path d="M10 6V3.5A1.5 1.5 0 0 0 8.5 2h-5A1.5 1.5 0 0 0 2 3.5v5A1.5 1.5 0 0 0 3.5 10H6" fill="none" stroke="currentColor" stroke-width="1.5" />
+                            </svg>
+                            Скопировать XML
+                        </button>
+                    </div>
+                    <pre>@FormatXml(opened.CheckResponseXml)</pre>
+                }
+            </div>
+            @if (opened.KeyName is "UIN_INP" or "setID")
             {
-                <p>Сохраняется последний ответ Check и число попыток, не каждый промежуточный опрос.</p>
-                <p>@opened.CheckAttemptCount из @MaxAttempts · @StatusText(opened.Status) · @opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</p>
-                <p>@opened.ErrorText</p>
-            }
-            else
-            {
-                <div class="drawer-actions">
-                    <button class="ghost" @onclick="CopyXml">Скопировать XML</button>
+                <div class="drawer-foot">
+                    <button type="button" class="btn" @onclick="RepeatAsync" disabled="@busy">
+                        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                            <path d="M2.5 8a5.5 5.5 0 0 1 9.2-4.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                            <path d="M11.2 2.2v3.1H8.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M13.5 8a5.5 5.5 0 0 1-9.2 4.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                            <path d="M4.8 13.8v-3.1H7.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        Повторить отправку
+                    </button>
                 </div>
-                <pre>@FormatXml(opened.CheckResponseXml)</pre>
             }
         </div>
     </div>
@@ -254,6 +293,17 @@
         {
             busy = false;
         }
+    }
+
+    private async Task ClearAsync()
+    {
+        keyName = "uin";
+        keyValue = "";
+        pageText = "1";
+        sizeText = "";
+        searchText = "";
+        formError = null;
+        await ReloadAsync();
     }
 
     private async Task SetStatus(GisRequestStatus? status)
@@ -395,6 +445,18 @@
         GisRequestStatus.PartialSuccess => "s-part",
         GisRequestStatus.Error => "s-err",
         GisRequestStatus.Stopped => "s-stop",
+        _ => "",
+    };
+
+    private static string ToneClass(GisRequestStatus status) => status switch
+    {
+        GisRequestStatus.New => "tone-new",
+        GisRequestStatus.SentToProxy => "tone-sent",
+        GisRequestStatus.Processing => "tone-run",
+        GisRequestStatus.Success => "tone-ok",
+        GisRequestStatus.PartialSuccess => "tone-part",
+        GisRequestStatus.Error => "tone-err",
+        GisRequestStatus.Stopped => "tone-stop",
         _ => "",
     };
 
