@@ -89,23 +89,89 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
     public async Task<IReadOnlyList<GisRequest>> ListRecentByMethodAsync(
         string methodName,
         int take,
-        CancellationToken cancellationToken = default) =>
-        await db.GisRequests
-            .AsNoTracking()
-            .Where(x => x.MethodName == methodName)
-            .OrderByDescending(x => x.CreatedAt)
-            .Take(take)
-            .ToListAsync(cancellationToken);
+        GisRequestStatus? status = null,
+        string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        var (seq, messageId, text) = ParseSearch(search);
+        var query = db.GisRequests.AsNoTracking().Where(x => x.MethodName == methodName);
+        if (status is not null)
+        {
+            query = query.Where(x => x.Status == status);
+        }
+
+        if (text is not null)
+        {
+            query = query.Where(x =>
+                x.SourceDocument.Contains(text)
+                || (seq != null && x.SeqId == seq)
+                || (messageId != null && x.MessageId == messageId));
+        }
+
+        return await query.OrderByDescending(x => x.CreatedAt).Take(take).ToListAsync(cancellationToken);
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<GisRequestArchive>> ListRecentArchiveByMethodAsync(
         string methodName,
         int take,
-        CancellationToken cancellationToken = default) =>
-        await db.GisRequestArchives
-            .AsNoTracking()
+        GisRequestStatus? status = null,
+        string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        var (seq, messageId, text) = ParseSearch(search);
+        var query = db.GisRequestArchives.AsNoTracking().Where(x => x.MethodName == methodName);
+        if (status is not null)
+        {
+            query = query.Where(x => x.Status == status);
+        }
+
+        if (text is not null)
+        {
+            query = query.Where(x =>
+                x.SourceDocument.Contains(text)
+                || (seq != null && x.SeqId == seq)
+                || (messageId != null && x.MessageId == messageId));
+        }
+
+        return await query.OrderByDescending(x => x.ArchivedAt).Take(take).ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<GisRequestStatus, int>> CountByMethodAsync(
+        string methodName,
+        CancellationToken cancellationToken = default)
+    {
+        var live = await db.GisRequests.AsNoTracking()
             .Where(x => x.MethodName == methodName)
-            .OrderByDescending(x => x.ArchivedAt)
-            .Take(take)
+            .GroupBy(x => x.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
+        var archived = await db.GisRequestArchives.AsNoTracking()
+            .Where(x => x.MethodName == methodName)
+            .GroupBy(x => x.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        var counts = new Dictionary<GisRequestStatus, int>();
+        foreach (var row in live.Concat(archived))
+        {
+            counts[row.Status] = counts.GetValueOrDefault(row.Status) + row.Count;
+        }
+
+        return counts;
+    }
+
+    private static (long? Seq, Guid? MessageId, string? Text) ParseSearch(string? search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            return (null, null, null);
+        }
+
+        var text = search.Trim();
+        var seqText = text.StartsWith("REQ-", StringComparison.OrdinalIgnoreCase) ? text[4..] : text;
+        long? seq = long.TryParse(seqText, out var parsedSeq) ? parsedSeq : null;
+        Guid? messageId = Guid.TryParse(text, out var parsedId) ? parsedId : null;
+        return (seq, messageId, text);
+    }
 }

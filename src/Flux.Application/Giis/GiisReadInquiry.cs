@@ -96,7 +96,7 @@ public sealed class GiisReadInquiry(
                 Id = requestGuid,
                 MethodName = GiisMethodPair.SendGetBatch,
                 SourceDocument = value,
-                RequestId = submission,
+                RequestId = keyName + ":" + submission,
                 IdempotencyKey = $"{GoalTypes.GiisQuery}|{value}|{GiisMethodPair.SendGetBatch}|{submission}",
                 Status = GisRequestStatus.New,
                 IsMutating = false,
@@ -108,54 +108,120 @@ public sealed class GiisReadInquiry(
         await uow.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Очередь и архив SendGetBatch, новые сверху.</summary>
-    public async Task<IReadOnlyList<GiisRequestRow>> ListAsync(int take, CancellationToken cancellationToken = default)
+    /// <summary>Очередь и архив SendGetBatch, новые сверху, и счётчики по всем статусам.</summary>
+    public async Task<GiisQueueScreen> LoadAsync(
+        int take,
+        GisRequestStatus? status,
+        string? search,
+        CancellationToken cancellationToken = default)
     {
-        var live = await requests.ListRecentByMethodAsync(GiisMethodPair.SendGetBatch, take, cancellationToken);
-        var archived = await requests.ListRecentArchiveByMethodAsync(GiisMethodPair.SendGetBatch, take, cancellationToken);
-        return live.Select(x => new GiisRequestRow(
-                x.Id,
-                "Очередь",
-                x.Status,
-                x.GiisStatus,
-                x.MessageId,
-                x.SourceDocument,
-                x.ErrorCode,
-                x.CreatedAt,
-                x.UpdatedAt,
-                ArchivedAt: null,
-                x.CheckResponseXml,
-                x.CheckAttemptCount))
-            .Concat(archived.Select(x => new GiisRequestRow(
-                x.Id,
-                "Архив",
-                x.Status,
-                x.GiisStatus,
-                x.MessageId,
-                x.SourceDocument,
-                x.ErrorCode,
-                x.CreatedAt,
-                x.UpdatedAt,
-                x.ArchivedAt,
-                x.CheckResponseXml,
-                x.CheckAttemptCount)))
+        var counts = await requests.CountByMethodAsync(GiisMethodPair.SendGetBatch, cancellationToken);
+        var live = await requests.ListRecentByMethodAsync(
+            GiisMethodPair.SendGetBatch, take, status, search, cancellationToken);
+        var archived = await requests.ListRecentArchiveByMethodAsync(
+            GiisMethodPair.SendGetBatch, take, status, search, cancellationToken);
+        var rows = live.Select(ToRow)
+            .Concat(archived.Select(ToArchiveRow))
             .OrderByDescending(x => x.UpdatedAt)
             .Take(take)
             .ToList();
+        return new GiisQueueScreen(rows, counts);
+    }
+
+    private static GiisRequestRow ToRow(GisRequest x) => new(
+        x.Id,
+        x.SeqId,
+        "Очередь",
+        x.Status,
+        x.GiisStatus,
+        x.MessageId,
+        KeyLabel(x.RequestId),
+        x.SourceDocument,
+        x.ErrorCode,
+        ErrorText(x.ErrorInfoJson),
+        x.CreatedAt,
+        x.UpdatedAt,
+        ArchivedAt: null,
+        x.CheckResponseXml,
+        x.SendRequestXml,
+        x.CheckAttemptCount);
+
+    private static GiisRequestRow ToArchiveRow(GisRequestArchive x) => new(
+        x.Id,
+        x.SeqId,
+        "Архив",
+        x.Status,
+        x.GiisStatus,
+        x.MessageId,
+        KeyLabel(x.RequestId),
+        x.SourceDocument,
+        x.ErrorCode,
+        ErrorText(x.ErrorInfoJson),
+        x.CreatedAt,
+        x.UpdatedAt,
+        x.ArchivedAt,
+        x.CheckResponseXml,
+        x.SendRequestXml,
+        x.CheckAttemptCount);
+
+    private static string KeyLabel(string requestId)
+    {
+        if (requestId.StartsWith("uin:", StringComparison.Ordinal))
+        {
+            return "UIN_INP";
+        }
+
+        if (requestId.StartsWith("setId:", StringComparison.Ordinal))
+        {
+            return "setID";
+        }
+
+        return "—";
+    }
+
+    private static string? ErrorText(string? errorInfoJson)
+    {
+        if (string.IsNullOrWhiteSpace(errorInfoJson))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(errorInfoJson);
+            if (doc.RootElement.TryGetProperty("message", out var message))
+            {
+                return message.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return errorInfoJson;
     }
 }
+
+/// <summary>Строки экрана и счётчики по всем запросам метода.</summary>
+public sealed record GiisQueueScreen(
+    IReadOnlyList<GiisRequestRow> Rows,
+    IReadOnlyDictionary<GisRequestStatus, int> Counts);
 
 /// <summary>Строка очереди или архива для экрана.</summary>
 public sealed record GiisRequestRow(
     Guid Id,
+    long SeqId,
     string Place,
     GisRequestStatus Status,
     string? GiisStatus,
     Guid? MessageId,
+    string KeyName,
     string SourceDocument,
     string? ErrorCode,
+    string? ErrorText,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     DateTimeOffset? ArchivedAt,
     string? CheckResponseXml,
+    string? SendRequestXml,
     int CheckAttemptCount);
