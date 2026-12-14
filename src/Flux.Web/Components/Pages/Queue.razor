@@ -160,7 +160,7 @@
                     }
                     <div class="facts">
                         <div><span>Метод ГИИС</span><span>SendGetBatch</span></div>
-                        <div><span>Статус</span><span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span></div>
+                        <div><span>Статус</span><span><span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span></span></div>
                         <div><span>Статус ГИИС</span><span>@opened.GiisStatus</span></div>
                         <div><span>Тип ключа</span><span>@opened.KeyName</span></div>
                         <div><span>Ключ</span><span>@opened.SourceDocument</span></div>
@@ -173,7 +173,18 @@
                 }
                 else if (tab == "history")
                 {
-                    @if (errors.Count == 0 && opened.Status != GiisRequestStatus.Success && HasCurrentError(opened))
+                    @if (errors.Count == 0 && opened.Status == GiisRequestStatus.Success)
+                    {
+                        <div class="history-item">
+                            <span class="history-no">1</span>
+                            <div>
+                                <span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span>
+                                <span class="muted">@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                                <p>@opened.GiisStatus</p>
+                            </div>
+                        </div>
+                    }
+                    else if (errors.Count == 0 && HasCurrentError(opened))
                     {
                         <div class="history-item">
                             <span class="history-no">1</span>
@@ -186,7 +197,7 @@
                     }
                     else if (errors.Count == 0)
                     {
-                        <p class="hint">Ошибок не было.</p>
+                        <p class="hint">Запрос ещё выполняется.</p>
                     }
                     else
                     {

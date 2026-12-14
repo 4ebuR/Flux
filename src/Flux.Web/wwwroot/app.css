@@ -218,6 +218,7 @@ button.link:hover { text-decoration: underline; }
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
+  text-transform: uppercase;
 }
 
 .tone-new, .badge.s-new { color: #8a6d3b; }
