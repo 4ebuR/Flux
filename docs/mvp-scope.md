@@ -16,7 +16,7 @@
 | GIIS | Пары `SendGetBatch`/`CheckGetBatch`, `SendBatch`/`CheckBatch`. Check: 5/10/20/40/300 с + jitter, макс. 100 попыток или 24 ч |
 | XML | `GEMSTONE` / `TREATED_GEMSTONES` / `GEMS_TREATMENT`, `parentList`, `index` = GUID пакета |
 | Выход | `DiamondLot` + `DiamondPacket` в overlay CADAS, `DmdkCode` на пакетах, Task **Finished** или **Error** |
-| Flux DB | goal, step, gis_request, gis_request_archive, batch_version, inbound_registry |
+| Flux DB | goal, step, giis_request, giis_request_archive, batch_version, inbound_registry |
 | Workers | Inbound, ParentWatch, GoalProgress, Sender, Check, Archive, Outbound, Health |
 | Качество | Restart-safe, идемпотентный Send, PartialSuccess по всем success/failure |
 
@@ -45,7 +45,7 @@ CADAS overlay    ◄──write──  DiamondLot / DiamondPacket.DmdkCode / Fin
 - [ ] Нет родителя: письмо с BoxNumber/BoxDate, цель Waiting, после загрузки ведомости лот уходит сам
 - [ ] PartialSuccess: повтор только failed `index`, успешные ИНП уже в CADAS
 - [ ] Перезапуск WorkerHost не дублирует Send
-- [ ] Audit XML send/check в `gis_request`
+- [ ] Audit XML send/check в `giis_request`
 - [ ] Параллельный прогон vs LoadLot на тестовом контуре совпадает по ИНП пакетов
 
 ## Фазы

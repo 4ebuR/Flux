@@ -29,7 +29,7 @@ public sealed class PlanStep
     public string? ObservedResultJson { get; set; }
 
     /// <summary>Ссылка на транспортный запрос, если шаг отправлен.</summary>
-    public Guid? GisRequestId { get; set; }
+    public Guid? GiisRequestId { get; set; }
 
     /// <summary>Текущий статус шага.</summary>
     public PlanStepStatus Status { get; set; } = PlanStepStatus.Planned;
@@ -47,5 +47,5 @@ public sealed class PlanStep
     public BusinessGoal? BusinessGoal { get; set; }
 
     /// <summary>Связанный транспортный запрос.</summary>
-    public GisRequest? GisRequest { get; set; }
+    public GiisRequest? GiisRequest { get; set; }
 }

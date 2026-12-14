@@ -213,7 +213,7 @@ namespace Flux.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Flux.Domain.Entities.GisRequest", b =>
+            modelBuilder.Entity("Flux.Domain.Entities.GiisRequest", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -320,10 +320,10 @@ namespace Flux.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status");
 
-                    b.ToTable("gis_request", (string)null);
+                    b.ToTable("giis_request", (string)null);
                 });
 
-            modelBuilder.Entity("Flux.Domain.Entities.GisRequestArchive", b =>
+            modelBuilder.Entity("Flux.Domain.Entities.GiisRequestArchive", b =>
                 {
                     b.Property<long>("SeqId")
                         .HasColumnType("bigint");
@@ -412,7 +412,64 @@ namespace Flux.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("IdempotencyKey");
 
-                    b.ToTable("gis_request_archive", (string)null);
+                    b.ToTable("giis_request_archive", (string)null);
+                });
+
+            modelBuilder.Entity("Flux.Domain.Entities.GiisRequestError", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptNo")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("GiisStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("GiisRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid?>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("SeqId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("SeqId"));
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
+                    b.HasIndex("GiisRequestId", "AttemptNo")
+                        .IsUnique();
+
+                    b.HasIndex("SeqId")
+                        .IsUnique();
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("SeqId"));
+
+                    b.ToTable("giis_request_error", (string)null);
                 });
 
             modelBuilder.Entity("Flux.Domain.Entities.InboundRegistry", b =>
@@ -450,7 +507,7 @@ namespace Flux.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<Guid?>("GisRequestId")
+                    b.Property<Guid?>("GiisRequestId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("MethodName")
@@ -534,11 +591,11 @@ namespace Flux.Infrastructure.Persistence.Migrations
                     b.Navigation("Batch");
                 });
 
-            modelBuilder.Entity("Flux.Domain.Entities.GisRequest", b =>
+            modelBuilder.Entity("Flux.Domain.Entities.GiisRequest", b =>
                 {
                     b.HasOne("Flux.Domain.Entities.PlanStep", "PlanStep")
-                        .WithOne("GisRequest")
-                        .HasForeignKey("Flux.Domain.Entities.GisRequest", "PlanStepId")
+                        .WithOne("GiisRequest")
+                        .HasForeignKey("Flux.Domain.Entities.GiisRequest", "PlanStepId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("PlanStep");
@@ -578,7 +635,7 @@ namespace Flux.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Flux.Domain.Entities.PlanStep", b =>
                 {
-                    b.Navigation("GisRequest");
+                    b.Navigation("GiisRequest");
                 });
 #pragma warning restore 612, 618
         }

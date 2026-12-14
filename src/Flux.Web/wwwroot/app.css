@@ -300,6 +300,7 @@ button.tab.active {
 .drawer-foot {
   display: flex;
   justify-content: flex-end;
+  gap: 12px;
   padding: 16px 20px;
   border-top: 1px solid #e6eaee;
 }
@@ -315,6 +316,30 @@ button.tab.active {
 }
 
 .facts span:first-child { color: #5c6b7a; }
+.facts .badge { justify-self: start; width: max-content; }
+
+.error-banner {
+  margin: 16px 0 4px;
+  padding: 12px 16px;
+  border: 1px solid #f3c1c1;
+  border-radius: 8px;
+  background: #fdecec;
+  color: #9b2c2c;
+}
+
+.error-banner strong { display: block; margin-bottom: 4px; }
+
+.history-item {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #eef1f4;
+}
+
+.history-no { color: #8b97a6; font-weight: 600; }
+.history-item p { margin: 8px 0 0; }
+.history-item .badge { margin-right: 8px; }
 
 .attempt {
   margin-top: 16px;

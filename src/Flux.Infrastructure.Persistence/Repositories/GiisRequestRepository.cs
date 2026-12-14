@@ -6,45 +6,45 @@ using Microsoft.EntityFrameworkCore;
 namespace Flux.Infrastructure.Persistence.Repositories;
 
 /// <summary>
-/// EF-реализация <see cref="IGisRequestRepository"/>.
+/// EF-реализация <see cref="IGiisRequestRepository"/>.
 /// </summary>
-public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestRepository
+public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestRepository
 {
     /// <inheritdoc />
-    public async Task AddAsync(GisRequest request, CancellationToken cancellationToken = default)
+    public async Task AddAsync(GiisRequest request, CancellationToken cancellationToken = default)
     {
-        db.GisRequests.Add(request);
+        db.GiisRequests.Add(request);
         await Task.CompletedTask;
     }
 
     /// <inheritdoc />
-    public Task<GisRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-        db.GisRequests.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+    public Task<GiisRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        db.GiisRequests.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     /// <inheritdoc />
-    public Task<GisRequest?> GetByIdempotencyKeyAsync(
+    public Task<GiisRequest?> GetByIdempotencyKeyAsync(
         string idempotencyKey,
         CancellationToken cancellationToken = default) =>
-        db.GisRequests.FirstOrDefaultAsync(x => x.IdempotencyKey == idempotencyKey, cancellationToken);
+        db.GiisRequests.FirstOrDefaultAsync(x => x.IdempotencyKey == idempotencyKey, cancellationToken);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<GisRequest>> ListReadyToSendAsync(
+    public async Task<IReadOnlyList<GiisRequest>> ListReadyToSendAsync(
         int take,
         CancellationToken cancellationToken = default) =>
-        await db.GisRequests
-            .Where(x => x.Status == GisRequestStatus.New && x.MessageId == null)
+        await db.GiisRequests
+            .Where(x => x.Status == GiisRequestStatus.New && x.MessageId == null)
             .OrderBy(x => x.CreatedAt)
             .Take(take)
             .ToListAsync(cancellationToken);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<GisRequest>> ListDueForCheckAsync(
+    public async Task<IReadOnlyList<GiisRequest>> ListDueForCheckAsync(
         DateTimeOffset utcNow,
         int take,
         CancellationToken cancellationToken = default) =>
-        await db.GisRequests
+        await db.GiisRequests
             .Where(x =>
-                (x.Status == GisRequestStatus.SentToProxy || x.Status == GisRequestStatus.Processing)
+                (x.Status == GiisRequestStatus.SentToProxy || x.Status == GiisRequestStatus.Processing)
                 && x.NextCheckAt != null
                 && x.NextCheckAt <= utcNow)
             .OrderBy(x => x.NextCheckAt)
@@ -52,21 +52,21 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
             .ToListAsync(cancellationToken);
 
     /// <inheritdoc />
-    public async Task UpdateAsync(GisRequest request, CancellationToken cancellationToken = default)
+    public async Task UpdateAsync(GiisRequest request, CancellationToken cancellationToken = default)
     {
-        db.GisRequests.Update(request);
+        db.GiisRequests.Update(request);
         await Task.CompletedTask;
     }
 
     /// <inheritdoc />
     public async Task<int> ArchiveTerminalAsync(int take, DateTimeOffset utcNow, CancellationToken cancellationToken = default)
     {
-        var due = await db.GisRequests
+        var due = await db.GiisRequests
             .Where(x =>
-                x.Status == GisRequestStatus.Success
-                || x.Status == GisRequestStatus.PartialSuccess
-                || x.Status == GisRequestStatus.Error
-                || x.Status == GisRequestStatus.Stopped)
+                x.Status == GiisRequestStatus.Success
+                || x.Status == GiisRequestStatus.PartialSuccess
+                || x.Status == GiisRequestStatus.Error
+                || x.Status == GiisRequestStatus.Stopped)
             .OrderBy(x => x.SeqId)
             .Take(take)
             .ToListAsync(cancellationToken);
@@ -78,23 +78,23 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
 
         foreach (var request in due)
         {
-            db.GisRequestArchives.Add(GisRequestArchive.From(request, utcNow));
-            db.GisRequests.Remove(request);
+            db.GiisRequestArchives.Add(GiisRequestArchive.From(request, utcNow));
+            db.GiisRequests.Remove(request);
         }
 
         return due.Count;
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<GisRequest>> ListRecentByMethodAsync(
+    public async Task<IReadOnlyList<GiisRequest>> ListRecentByMethodAsync(
         string methodName,
         int take,
-        GisRequestStatus? status = null,
+        GiisRequestStatus? status = null,
         string? search = null,
         CancellationToken cancellationToken = default)
     {
         var (seq, messageId, text) = ParseSearch(search);
-        var query = db.GisRequests.AsNoTracking().Where(x => x.MethodName == methodName);
+        var query = db.GiisRequests.AsNoTracking().Where(x => x.MethodName == methodName);
         if (status is not null)
         {
             query = query.Where(x => x.Status == status);
@@ -112,15 +112,15 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<GisRequestArchive>> ListRecentArchiveByMethodAsync(
+    public async Task<IReadOnlyList<GiisRequestArchive>> ListRecentArchiveByMethodAsync(
         string methodName,
         int take,
-        GisRequestStatus? status = null,
+        GiisRequestStatus? status = null,
         string? search = null,
         CancellationToken cancellationToken = default)
     {
         var (seq, messageId, text) = ParseSearch(search);
-        var query = db.GisRequestArchives.AsNoTracking().Where(x => x.MethodName == methodName);
+        var query = db.GiisRequestArchives.AsNoTracking().Where(x => x.MethodName == methodName);
         if (status is not null)
         {
             query = query.Where(x => x.Status == status);
@@ -138,21 +138,21 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyDictionary<GisRequestStatus, int>> CountByMethodAsync(
+    public async Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(
         string methodName,
         CancellationToken cancellationToken = default)
     {
-        var live = await db.GisRequests.AsNoTracking()
+        var live = await db.GiisRequests.AsNoTracking()
             .Where(x => x.MethodName == methodName)
             .GroupBy(x => x.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
-        var archived = await db.GisRequestArchives.AsNoTracking()
+        var archived = await db.GiisRequestArchives.AsNoTracking()
             .Where(x => x.MethodName == methodName)
             .GroupBy(x => x.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
-        var counts = new Dictionary<GisRequestStatus, int>();
+        var counts = new Dictionary<GiisRequestStatus, int>();
         foreach (var row in live.Concat(archived))
         {
             counts[row.Status] = counts.GetValueOrDefault(row.Status) + row.Count;
@@ -160,6 +160,26 @@ public sealed class GisRequestRepository(FluxDbContext db) : IGisRequestReposito
 
         return counts;
     }
+
+    /// <inheritdoc />
+    public async Task AddErrorAsync(GiisRequestError error, CancellationToken cancellationToken = default)
+    {
+        var max = await db.GiisRequestErrors
+            .Where(x => x.GiisRequestId == error.GiisRequestId)
+            .Select(x => (int?)x.AttemptNo)
+            .MaxAsync(cancellationToken);
+        error.AttemptNo = (max ?? 0) + 1;
+        db.GiisRequestErrors.Add(error);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<GiisRequestError>> ListErrorsAsync(
+        Guid gisRequestId,
+        CancellationToken cancellationToken = default) =>
+        await db.GiisRequestErrors.AsNoTracking()
+            .Where(x => x.GiisRequestId == gisRequestId)
+            .OrderBy(x => x.AttemptNo)
+            .ToListAsync(cancellationToken);
 
     private static (long? Seq, Guid? MessageId, string? Text) ParseSearch(string? search)
     {

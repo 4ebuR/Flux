@@ -3,9 +3,9 @@ using Flux.Domain.Enums;
 namespace Flux.Domain.Entities;
 
 /// <summary>
-/// Архив закрытого gis_request. Перенос, не копия: в операционной таблице строки нет.
+/// Архив закрытого giis_request. Перенос, не копия: в операционной таблице строки нет.
 /// </summary>
-public sealed class GisRequestArchive
+public sealed class GiisRequestArchive
 {
     /// <summary>Тот же Guid, что у исходной строки.</summary>
     public Guid Id { get; set; }
@@ -32,7 +32,7 @@ public sealed class GisRequestArchive
     public string? GiisStatus { get; set; }
 
     /// <summary>Статус на момент архива.</summary>
-    public GisRequestStatus Status { get; set; }
+    public GiisRequestStatus Status { get; set; }
 
     /// <summary>XML Send.</summary>
     public string? SendRequestXml { get; set; }
@@ -74,7 +74,7 @@ public sealed class GisRequestArchive
     public DateTimeOffset ArchivedAt { get; set; }
 
     /// <summary>Снимок операционной строки в архив.</summary>
-    public static GisRequestArchive From(GisRequest source, DateTimeOffset archivedAt) =>
+    public static GiisRequestArchive From(GiisRequest source, DateTimeOffset archivedAt) =>
         new()
         {
             Id = source.Id,

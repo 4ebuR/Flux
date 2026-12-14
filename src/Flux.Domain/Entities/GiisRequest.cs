@@ -5,7 +5,7 @@ namespace Flux.Domain.Entities;
 /// <summary>
 /// Транспортный запрос к GIIS (гарантированная доставка Send/Check).
 /// </summary>
-public sealed class GisRequest
+public sealed class GiisRequest
 {
     /// <summary>Уникальный идентификатор записи.</summary>
     public Guid Id { get; set; }
@@ -32,7 +32,7 @@ public sealed class GisRequest
     public string? GiisStatus { get; set; }
 
     /// <summary>Внутренний статус Flux.</summary>
-    public GisRequestStatus Status { get; set; } = GisRequestStatus.New;
+    public GiisRequestStatus Status { get; set; } = GiisRequestStatus.New;
 
     /// <summary>XML отправленного запроса.</summary>
     public string? SendRequestXml { get; set; }

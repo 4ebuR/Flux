@@ -42,7 +42,7 @@ public sealed class CheckWorker(
     private async Task TickAsync(CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
-        var requests = scope.ServiceProvider.GetRequiredService<IGisRequestRepository>();
+        var requests = scope.ServiceProvider.GetRequiredService<IGiisRequestRepository>();
         var steps = scope.ServiceProvider.GetRequiredService<IPlanStepRepository>();
         var client = scope.ServiceProvider.GetRequiredService<IGiisProxyClient>();
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
@@ -57,8 +57,8 @@ public sealed class CheckWorker(
     }
 
     private async Task CheckOneAsync(
-        Flux.Domain.Entities.GisRequest request,
-        IGisRequestRepository requests,
+        Flux.Domain.Entities.GiisRequest request,
+        IGiisRequestRepository requests,
         IPlanStepRepository steps,
         IGiisProxyClient client,
         IClock clock,
@@ -71,17 +71,24 @@ public sealed class CheckWorker(
         if (GiisCheckPolicy.IsExhausted(request.CheckAttemptCount, request.CreatedAt, now))
         {
             FailExhausted(request, now);
-            await PersistAsync(request, requests, steps, uow, now, cancellationToken);
+            await PersistAsync(request, requests, steps, uow, now, cancellationToken, CheckError(request, now));
             return;
         }
 
         if (request.MessageId is not { } messageId)
         {
-            request.Status = GisRequestStatus.Error;
+            request.Status = GiisRequestStatus.Error;
             request.ErrorCode = "no_message_id";
             request.ErrorInfoJson = JsonSerializer.Serialize(new { message = "Check без messageId" });
             request.NextCheckAt = null;
-            await PersistAsync(request, requests, steps, uow, now, cancellationToken);
+            await PersistAsync(
+                request,
+                requests,
+                steps,
+                uow,
+                now,
+                cancellationToken,
+                GiisErrorLog.Create(request, GiisRequestErrorKind.Check, now, "Check без messageId"));
             return;
         }
 
@@ -92,11 +99,18 @@ public sealed class CheckWorker(
         }
         catch (ArgumentOutOfRangeException ex)
         {
-            request.Status = GisRequestStatus.Error;
+            request.Status = GiisRequestStatus.Error;
             request.ErrorCode = "unknown_method";
             request.ErrorInfoJson = JsonSerializer.Serialize(new { message = ex.Message });
             request.NextCheckAt = null;
-            await PersistAsync(request, requests, steps, uow, now, cancellationToken);
+            await PersistAsync(
+                request,
+                requests,
+                steps,
+                uow,
+                now,
+                cancellationToken,
+                GiisErrorLog.Create(request, GiisRequestErrorKind.Check, now, ex.Message));
             return;
         }
 
@@ -110,7 +124,7 @@ public sealed class CheckWorker(
                 : RedactSecret(check.ResponseXml);
         }
 
-        if (check.IsPending || GisRequestCheckMapper.ToStatus(check) == GisRequestStatus.Processing)
+        if (check.IsPending || GiisRequestCheckMapper.ToStatus(check) == GiisRequestStatus.Processing)
         {
             if (GiisCheckPolicy.IsExhausted(request.CheckAttemptCount, request.CreatedAt, now))
             {
@@ -118,37 +132,43 @@ public sealed class CheckWorker(
             }
             else
             {
-                request.Status = GisRequestStatus.Processing;
+                request.Status = GiisRequestStatus.Processing;
                 var delay = GiisCheckPolicy.DelayBeforeAttempt(request.CheckAttemptCount + 1, Random.Shared);
                 request.CheckDelaySeconds = (int)Math.Round(delay.TotalSeconds, MidpointRounding.AwayFromZero);
                 request.NextCheckAt = now.Add(delay);
             }
 
-            await PersistAsync(request, requests, steps, uow, now, cancellationToken);
+            var exhausted = request.Status == GiisRequestStatus.Error
+                ? CheckError(request, now)
+                : null;
+            await PersistAsync(request, requests, steps, uow, now, cancellationToken, exhausted);
             return;
         }
 
-        var status = GisRequestCheckMapper.ToStatus(check);
+        var status = GiisRequestCheckMapper.ToStatus(check);
+        var checkMessage = GiisErrorLog.DescribeCheck(check);
         request.Status = status;
-        request.ErrorCode = check.ErrorCode;
-        request.ErrorInfoJson = check.ErrorMessage is null
+        request.ErrorCode = status is GiisRequestStatus.Error or GiisRequestStatus.PartialSuccess
+            ? check.ErrorCode
+            : null;
+        request.ErrorInfoJson = checkMessage is null || status is not (GiisRequestStatus.Error or GiisRequestStatus.PartialSuccess)
             ? null
-            : JsonSerializer.Serialize(new { message = check.ErrorMessage, isFatal = check.IsFatal });
-        request.NextCheckAt = status is GisRequestStatus.SentToProxy or GisRequestStatus.Processing
+            : JsonSerializer.Serialize(new { message = checkMessage, isFatal = check.IsFatal });
+        request.NextCheckAt = status is GiisRequestStatus.SentToProxy or GiisRequestStatus.Processing
             ? request.NextCheckAt
             : null;
 
         if (request.PlanStepId is { } stepId
-            && status is GisRequestStatus.Success or GisRequestStatus.PartialSuccess or GisRequestStatus.Error)
+            && status is GiisRequestStatus.Success or GiisRequestStatus.PartialSuccess or GiisRequestStatus.Error)
         {
             var step = await steps.GetByIdAsync(stepId, cancellationToken);
             if (step is not null)
             {
-                step.ObservedResultJson = GisRequestCheckMapper.ToObservedResultJson(check);
+                step.ObservedResultJson = GiisRequestCheckMapper.ToObservedResultJson(check);
                 step.Status = status switch
                 {
-                    GisRequestStatus.Success => PlanStepStatus.Completed,
-                    GisRequestStatus.PartialSuccess => PlanStepStatus.PartialSuccess,
+                    GiisRequestStatus.Success => PlanStepStatus.Completed,
+                    GiisRequestStatus.PartialSuccess => PlanStepStatus.PartialSuccess,
                     _ => PlanStepStatus.Failed,
                 };
                 step.UpdatedAt = now;
@@ -157,18 +177,26 @@ public sealed class CheckWorker(
         }
 
         logger.LogInformation(
-            "CheckWorker: {Method} gis_request {Id} → {Status} (attempt {Attempt}).",
+            "CheckWorker: {Method} giis_request {Id} → {Status} (attempt {Attempt}).",
             checkMethod,
             request.Id,
             status,
             request.CheckAttemptCount);
 
-        await PersistAsync(request, requests, steps, uow, now, cancellationToken);
+        var logged = status is GiisRequestStatus.Error or GiisRequestStatus.PartialSuccess
+            ? GiisErrorLog.Create(request, GiisRequestErrorKind.Check, now, checkMessage)
+            : null;
+        await PersistAsync(request, requests, steps, uow, now, cancellationToken, logged);
     }
 
-    private static void FailExhausted(Flux.Domain.Entities.GisRequest request, DateTimeOffset now)
+    private static Flux.Domain.Entities.GiisRequestError CheckError(
+        Flux.Domain.Entities.GiisRequest request,
+        DateTimeOffset now) =>
+        GiisErrorLog.Create(request, GiisRequestErrorKind.Check, now, "Лимит Check: 100 попыток или 24 часа.");
+
+    private static void FailExhausted(Flux.Domain.Entities.GiisRequest request, DateTimeOffset now)
     {
-        request.Status = GisRequestStatus.Error;
+        request.Status = GiisRequestStatus.Error;
         request.ErrorCode = "check_exhausted";
         request.ErrorInfoJson = JsonSerializer.Serialize(new
         {
@@ -180,14 +208,20 @@ public sealed class CheckWorker(
     }
 
     private async Task PersistAsync(
-        Flux.Domain.Entities.GisRequest request,
-        IGisRequestRepository requests,
+        Flux.Domain.Entities.GiisRequest request,
+        IGiisRequestRepository requests,
         IPlanStepRepository steps,
         IUnitOfWork uow,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Flux.Domain.Entities.GiisRequestError? error = null)
     {
-        if (request.Status == GisRequestStatus.Error && request.PlanStepId is { } stepId)
+        if (error is not null)
+        {
+            await requests.AddErrorAsync(error, cancellationToken);
+        }
+
+        if (request.Status == GiisRequestStatus.Error && request.PlanStepId is { } stepId)
         {
             var step = await steps.GetByIdAsync(stepId, cancellationToken);
             if (step is not null && PlanStepFailure.TryMark(step, now))

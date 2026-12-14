@@ -63,8 +63,8 @@ Planner создаёт **волну 0**, один шаг Get.
 | Куда | Что |
 |---|---|
 | `plan_step` `S0` | BusinessGoalId=`G1`, WaveNumber=0, MethodName=`SendGetBatch`, Status=**Planned**, PlannedParamsJson=`{ "uin": "UIN_PARENT" }` |
-| `gis_request` `R0` | PlanStepId=`S0`, Status=**New**, MethodName=`SendGetBatch`, IdempotencyKey=`LotLoad\|T1\|SendGetBatch\|parent:UIN_PARENT`, CheckAttemptCount=0, IsMutating=0 |
-| `plan_step.Status` | **Dispatched**, GisRequestId=`R0` |
+| `giis_request` `R0` | PlanStepId=`S0`, Status=**New**, MethodName=`SendGetBatch`, IdempotencyKey=`LotLoad\|T1\|SendGetBatch\|parent:UIN_PARENT`, CheckAttemptCount=0, IsMutating=0 |
+| `plan_step.Status` | **Dispatched**, GiisRequestId=`R0` |
 | `business_goal.Status` | **Executing** |
 
 Sender: SOAP SendGetBatch → `R0.MessageId`, SendRequestXml/SendResponseXml, Status=**SentToProxy**, NextCheckAt=now+5с (±jitter), CheckDelaySeconds=5.
@@ -75,7 +75,7 @@ CheckWorker (только Check): пока не PREPARED — CheckAttemptCount++
 
 | Куда | Что |
 |---|---|
-| `gis_request` | Status=**Success**, CheckResponseXml=итог |
+| `giis_request` | Status=**Success**, CheckResponseXml=итог |
 | `plan_step` | Status=**Completed**, ObservedResultJson=`{ "weightCt": 12.34 }` (weight/20000) |
 | снимок | used-weight пакетов, если массы мало — scale **только в JSON снимка**, не в мастере `CadasDiamonds` |
 
@@ -101,7 +101,7 @@ CheckWorker (только Check): пока не PREPARED — CheckAttemptCount++
 | Куда | Что |
 |---|---|
 | `plan_step` `S1` | WaveNumber=1, MethodName=`SendBatch`, PlannedParamsJson=два batch (GEMSTONE / TREATED_GEMSTONES, parentList UIN_PARENT, index=`P1`/`P2`), Status=Planned |
-| `gis_request` `R1` | Status=New, IsMutating=1, IdempotencyKey=`LotLoad\|T1\|SendBatch\|packets:{sha256(P1,P2)}` |
+| `giis_request` `R1` | Status=New, IsMutating=1, IdempotencyKey=`LotLoad\|T1\|SendBatch\|packets:{sha256(P1,P2)}` |
 
 Sender: SendBatch → MessageId, XML audit, NextCheckAt=+5с, Status=SentToProxy. **Повторного Send не будет**, пока есть MessageId.
 
@@ -113,16 +113,16 @@ PREPARED, например `P1` success (ИНП `UIN_P1`), `P2` failure.
 
 | Куда | Что |
 |---|---|
-| `gis_request R1` | Status=**PartialSuccess**, CheckResponseXml |
+| `giis_request R1` | Status=**PartialSuccess**, CheckResponseXml |
 | `plan_step S1` | Status=**PartialSuccess**, ObservedResultJson=success/failure по index |
 | `batch` + `batch_version` | Версия пакета P1: Inp=`UIN_P1`, ProducedByStepId=`S1`, IsCurrent=1 |
 | `batch_lineage` | Parent=`UIN_PARENT` version → Child=P1 version |
 | CADAS `DiamondPacket` P1 | DmdkCode=`UIN_P1`, sync Finished |
 | CADAS `DiamondPacket` P2 | ещё без ИНП, LastError из failure |
 
-Planner **волна 2**: новый `plan_step S2` + `gis_request R2` **только для P2**. P1 в XML нет.
+Planner **волна 2**: новый `plan_step S2` + `giis_request R2` **только для P2**. P1 в XML нет.
 
-Если оба success — волны 2 нет. Если Check исчерпал 100 попыток или 24 ч — `gis_request` **Error**, шаг Failed, цель Failed (успевшие ИНП в CADAS уже лежат).
+Если оба success — волны 2 нет. Если Check исчерпал 100 попыток или 24 ч — `giis_request` **Error**, шаг Failed, цель Failed (успевшие ИНП в CADAS уже лежат).
 
 ---
 
@@ -148,7 +148,7 @@ Planner **волна 2**: новый `plan_step S2` + `gis_request R2` **тол�
 
 ## 8. Архив (после финала)
 
-Горячая таблица для CheckWorker — `gis_request` (фильтр NextCheckAt). После Completed/Failed строки `R0`, `R1`, `R2` **переезжают** в `gis_request_archive` (+ ArchivedAt), из операционной таблицы удаляются. Цель и шаги либо остаются для разбора, либо уезжают тем же циклом (см. database.md). CheckWorker закрытые заявки больше не видит.
+Горячая таблица для CheckWorker — `giis_request` (фильтр NextCheckAt). После Completed/Failed строки `R0`, `R1`, `R2` **переезжают** в `giis_request_archive` (+ ArchivedAt), из операционной таблицы удаляются. Цель и шаги либо остаются для разбора, либо уезжают тем же циклом (см. database.md). CheckWorker закрытые заявки больше не видит.
 
 ---
 
@@ -165,9 +165,9 @@ Planner **волна 2**: новый `plan_step S2` + `gis_request R2` **тол�
 | Захват | inbound_registry, business_goal | Tasks 1015 |
 | Нет родителя | goal Waiting | письмо; 1015 |
 | Родитель появился | snapshot, batch_version родителя | DiamondLot + DmdkCode родителя |
-| SendGetBatch/Check | plan_step S0, gis_request R0 | — |
+| SendGetBatch/Check | plan_step S0, giis_request R0 | — |
 | Перед SendBatch | snapshot GUID пакетов | DiamondPacket P1,P2 без ИНП |
 | SendBatch/Check | S1, R1, version/lineage по success | DmdkCode на успешных пакетах |
 | Retry failure | S2, R2 только failed index | — |
 | Финал | goal Completed/Failed | Task Finished/Error |
-| После финала | gis_request → archive | — |
+| После финала | giis_request → archive | — |

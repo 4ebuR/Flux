@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Flux.WorkerHost;
 
 /// <summary>
-/// Send для gis_request в статусе New. Не повторяет Send, если уже есть messageId.
+/// Send для giis_request в статусе New. Не повторяет Send, если уже есть messageId.
 /// XML собирает адаптер из PlannedParamsJson.
 /// </summary>
 public sealed class SenderWorker(
@@ -43,7 +43,7 @@ public sealed class SenderWorker(
     private async Task TickAsync(CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
-        var requests = scope.ServiceProvider.GetRequiredService<IGisRequestRepository>();
+        var requests = scope.ServiceProvider.GetRequiredService<IGiisRequestRepository>();
         var steps = scope.ServiceProvider.GetRequiredService<IPlanStepRepository>();
         var payload = scope.ServiceProvider.GetRequiredService<IGiisPayloadBuilder>();
         var client = scope.ServiceProvider.GetRequiredService<IGiisProxyClient>();
@@ -59,8 +59,8 @@ public sealed class SenderWorker(
     }
 
     private async Task SendOneAsync(
-        Flux.Domain.Entities.GisRequest request,
-        IGisRequestRepository requests,
+        Flux.Domain.Entities.GiisRequest request,
+        IGiisRequestRepository requests,
         IPlanStepRepository steps,
         IGiisPayloadBuilder payload,
         IGiisProxyClient client,
@@ -74,9 +74,9 @@ public sealed class SenderWorker(
         if (request.MessageId.HasValue)
         {
             logger.LogWarning(
-                "SenderWorker: gis_request {Id} уже имеет messageId, Send пропущен.",
+                "SenderWorker: giis_request {Id} уже имеет messageId, Send пропущен.",
                 request.Id);
-            request.Status = GisRequestStatus.SentToProxy;
+            request.Status = GiisRequestStatus.SentToProxy;
             await requests.UpdateAsync(request, cancellationToken);
             await SaveIgnoringConcurrencyAsync(uow, cancellationToken);
             return;
@@ -87,7 +87,7 @@ public sealed class SenderWorker(
         {
             if (request.PlanStepId is not { } stepId)
             {
-                throw new InvalidOperationException("gis_request без PlanStepId: адаптер не из чего собрать XML.");
+                throw new InvalidOperationException("giis_request без PlanStepId: адаптер не из чего собрать XML.");
             }
 
             var step = await steps.GetByIdAsync(stepId, cancellationToken)
@@ -98,6 +98,9 @@ public sealed class SenderWorker(
         {
             logger.LogError(ex, "SenderWorker: не собрали XML для {Id}.", request.Id);
             Fail(request, now, "payload", ex.Message, isFatal: true);
+            await requests.AddErrorAsync(
+                GiisErrorLog.Create(request, GiisRequestErrorKind.Send, now, ex.Message, GiisRequestStatus.Error),
+                cancellationToken);
             await MarkStepIfRequestFailedAsync(request, steps, now, cancellationToken);
             await requests.UpdateAsync(request, cancellationToken);
             await SaveIgnoringConcurrencyAsync(uow, cancellationToken);
@@ -111,24 +114,28 @@ public sealed class SenderWorker(
         if (send.MessageId is { } messageId)
         {
             request.MessageId = messageId;
-            request.Status = GisRequestStatus.SentToProxy;
+            request.Status = GiisRequestStatus.SentToProxy;
             request.ErrorCode = null;
             request.ErrorInfoJson = null;
             var delay = GiisCheckPolicy.DelayBeforeAttempt(1, Random.Shared);
             request.CheckDelaySeconds = (int)Math.Round(delay.TotalSeconds, MidpointRounding.AwayFromZero);
             request.NextCheckAt = now.Add(delay);
             logger.LogInformation(
-                "SenderWorker: Send {Method} gis_request {Id} → messageId {MessageId}.",
+                "SenderWorker: Send {Method} giis_request {Id} → messageId {MessageId}.",
                 request.MethodName,
                 request.Id,
                 messageId);
         }
         else
         {
-            Fail(request, now, send.ErrorCode ?? "send_failed", send.ErrorMessage ?? "Send без messageId", send.IsFatal);
+            var sendMessage = send.ErrorMessage ?? "Send без messageId";
+            Fail(request, now, send.ErrorCode ?? "send_failed", sendMessage, send.IsFatal);
+            await requests.AddErrorAsync(
+                GiisErrorLog.Create(request, GiisRequestErrorKind.Send, now, sendMessage, GiisRequestStatus.Error),
+                cancellationToken);
             if (!send.IsFatal)
             {
-                request.Status = GisRequestStatus.New;
+                request.Status = GiisRequestStatus.New;
                 request.MessageId = null;
                 logger.LogWarning(
                     "SenderWorker: временный сбой Send {Id}: {Error}. Повторим.",
@@ -147,12 +154,12 @@ public sealed class SenderWorker(
     }
 
     private static async Task MarkStepIfRequestFailedAsync(
-        Flux.Domain.Entities.GisRequest request,
+        Flux.Domain.Entities.GiisRequest request,
         IPlanStepRepository steps,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        if (request.Status != GisRequestStatus.Error || request.PlanStepId is not { } stepId)
+        if (request.Status != GiisRequestStatus.Error || request.PlanStepId is not { } stepId)
         {
             return;
         }
@@ -165,7 +172,7 @@ public sealed class SenderWorker(
     }
 
     private static void Fail(
-        Flux.Domain.Entities.GisRequest request,
+        Flux.Domain.Entities.GiisRequest request,
         DateTimeOffset now,
         string code,
         string message,
@@ -176,7 +183,7 @@ public sealed class SenderWorker(
         request.UpdatedAt = now;
         if (isFatal)
         {
-            request.Status = GisRequestStatus.Error;
+            request.Status = GiisRequestStatus.Error;
             request.NextCheckAt = null;
         }
     }

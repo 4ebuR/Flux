@@ -34,7 +34,7 @@ dotnet ef database update \
 ## Связи
 
 ```text
-inbound_registry ──► business_goal ──► plan_step ──1:1──► gis_request
+inbound_registry ──► business_goal ──► plan_step ──1:1──► giis_request
                           │                  │
                           │                  └── MethodName ──► giis_method
                           │
@@ -44,9 +44,9 @@ inbound_registry ──► business_goal ──► plan_step ──1:1──► 
                                                                   (parent version → child version)
 ```
 
-Удаление везде `Restrict`, кроме `gis_request.PlanStepId` → `SetNull`.
+Удаление везде `Restrict`, кроме `giis_request.PlanStepId` → `SetNull`.
 
-Для LotLoad: одна цель (`GoalType = LotLoad`) → несколько `plan_step` (волна Get + волны SendBatch) → на каждый шаг один `gis_request`.
+Для LotLoad: одна цель (`GoalType = LotLoad`) → несколько `plan_step` (волна Get + волны SendBatch) → на каждый шаг один `giis_request`.
 
 Пошаговый пример записей: [lotload-walkthrough.md](lotload-walkthrough.md).
 Формула `IdempotencyKey` и смысл JSON: [payloads.md](payloads.md).
@@ -55,7 +55,7 @@ inbound_registry ──► business_goal ──► plan_step ──1:1──► 
 
 ## Ключи и индексы
 
-Сейчас на горячих таблицах (`business_goal`, `plan_step`, `gis_request`): **SeqId bigint IDENTITY clustered**, **Id uniqueidentifier NONCLUSTERED PK**. Дополнительно:
+Сейчас на горячих таблицах (`business_goal`, `plan_step`, `giis_request`): **SeqId bigint IDENTITY clustered**, **Id uniqueidentifier NONCLUSTERED PK**. Дополнительно:
 
 | Таблица | Индекс | Зачем |
 |---|---|---|
@@ -63,11 +63,11 @@ inbound_registry ──► business_goal ──► plan_step ──1:1──► 
 | business_goal | SourceDocument | поиск по лоту |
 | plan_step | BusinessGoalId | шаги цели |
 | plan_step | WaveNumber, Status | волны |
-| gis_request | Status, NextCheckAt | CheckWorker: due Check |
-| gis_request | IdempotencyKey **unique** | не дублировать Send |
-| gis_request | MessageId | найти по ответу ГИИС |
-| gis_request | PlanStepId **unique** | 1:1 с шагом |
-| gis_request_archive | SeqId PK clustered, Id unique | архив закрытых Send/Check |
+| giis_request | Status, NextCheckAt | CheckWorker: due Check |
+| giis_request | IdempotencyKey **unique** | не дублировать Send |
+| giis_request | MessageId | найти по ответу ГИИС |
+| giis_request | PlanStepId **unique** | 1:1 с шагом |
+| giis_request_archive | SeqId PK clustered, Id unique | архив закрытых Send/Check |
 | inbound_registry | PK (SourceSystem, ExternalId) | захват |
 | inbound_registry | BusinessGoalId | |
 | batch | SourceDocument | |
@@ -86,19 +86,19 @@ inbound_registry ──► business_goal ──► plan_step ──1:1──► 
 - **Id** `uniqueidentifier` — NONCLUSTERED PK, внешние ссылки и XML
 - индексы воркеров по **int/datetime** (Status, NextCheckAt) — это как раз «хорошие» индексы
 
-Lookup по Guid (`GetById`) по nonclustered unique — обычная практика, не узкое место. Узкое место был бы clustered random Guid на `gis_request` при десятках тысяч Check.
+Lookup по Guid (`GetById`) по nonclustered unique — обычная практика, не узкое место. Узкое место был бы clustered random Guid на `giis_request` при десятках тысяч Check.
 
 ---
 
 ## Архив
 
-CheckWorker смотрит только `SentToProxy` / `Processing`. Как только транспорт терминальный (Success / PartialSuccess / Error / Stopped), ArchiveWorker переносит строку в `gis_request_archive` — не дожидаясь write-back цели.
+CheckWorker смотрит только `SentToProxy` / `Processing`. Как только транспорт терминальный (Success / PartialSuccess / Error / Stopped), ArchiveWorker переносит строку в `giis_request_archive` — не дожидаясь write-back цели.
 
-`gis_request_archive` — копия полей `gis_request` + `ArchivedAt` + тот же **SeqId**. Перенос, не копирование: из `gis_request` строка удаляется.
+`giis_request_archive` — копия полей `giis_request` + `ArchivedAt` + тот же **SeqId**. Перенос, не копирование: из `giis_request` строка удаляется.
 
 `inbound_registry` **не** архивируем: защита от повторного захвата `T1`.
 
-Цель и шаги: либо короткий TTL в основных таблицах для разбора, либо второй архив `business_goal_archive` тем же джобом. Минимум MVP — архив **gis_request** (как OutboxMessageArchive у бизнеса).
+Цель и шаги: либо короткий TTL в основных таблицах для разбора, либо второй архив `business_goal_archive` тем же джобом. Минимум MVP — архив **giis_request** (как OutboxMessageArchive у бизнеса).
 
 ---
 
@@ -146,7 +146,7 @@ CheckWorker смотрит только `SentToProxy` / `Processing`. Как т�
 | MethodName | nvarchar(64) | NOT NULL | `SendGetBatch`, `SendBatch`, … Каталог `giis_method` |
 | PlannedParamsJson | nvarchar(max) | NOT NULL | Бизнес-параметры до Send (пакеты, index, parent ИНП) |
 | ObservedResultJson | nvarchar(max) | NULL | Факт после Check (`success[]` / `failure[]`) |
-| GisRequestId | uniqueidentifier | NULL | Дубль связи 1:1. **FK на этой стороне нет** — FK на `gis_request.PlanStepId` |
+| GiisRequestId | uniqueidentifier | NULL | Дубль связи 1:1. **FK на этой стороне нет** — FK на `giis_request.PlanStepId` |
 | Status | int | NOT NULL, index | `PlanStepStatus` |
 | CreatedAt | datetimeoffset | NOT NULL | Когда создали (UTC) |
 | UpdatedAt | datetimeoffset | NOT NULL | Когда меняли (UTC) |
@@ -156,7 +156,7 @@ CheckWorker смотрит только `SentToProxy` / `Processing`. Как т�
 
 ---
 
-## `gis_request`
+## `giis_request`
 
 Транспорт одной пары Send/Check.
 
@@ -170,7 +170,7 @@ CheckWorker смотрит только `SentToProxy` / `Processing`. Как т�
 | IdempotencyKey | nvarchar(256) | NOT NULL, unique | `{GoalType}\|{SourceDocument}\|{MethodName}\|{RequestId}` — см. [payloads.md](payloads.md) |
 | MessageId | uniqueidentifier | NULL, index | messageId от ГИИС после Send |
 | GiisStatus | nvarchar(16) | NULL | Сырой статус: ACCEPTED, PROCESSING, PREPARED |
-| Status | int | NOT NULL, index | `GisRequestStatus` |
+| Status | int | NOT NULL, index | `GiisRequestStatus` |
 | SendRequestXml | xml | NULL | Audit исходящего SOAP |
 | SendResponseXml | xml | NULL | Ответ Send |
 | CheckResponseXml | xml | NULL | Последний ответ Check |
@@ -191,13 +191,37 @@ CheckWorker смотрит только `SentToProxy` / `Processing`. Как т�
 
 CheckWorker берёт `Status IN (SentToProxy, Processing)` и `NextCheckAt <= now`.
 
-Терминальные Success / PartialSuccess / Error / Stopped переносит ArchiveWorker в `gis_request_archive` (тот же SeqId + ArchivedAt), строка из `gis_request` удаляется.
+Терминальные Success / PartialSuccess / Error / Stopped переносит ArchiveWorker в `giis_request_archive` (тот же SeqId + ArchivedAt), строка из `giis_request` удаляется.
 
 ---
 
-## `gis_request_archive`
+## `giis_request_archive`
 
-Копия полей `gis_request` без `RowVersion`, плюс `ArchivedAt`. PK = **SeqId** (clustered, не IDENTITY: значение с операционной строки). `inbound_registry` не архивируем.
+Копия полей `giis_request` без `RowVersion`, плюс `ArchivedAt`. PK = **SeqId** (clustered, не IDENTITY: значение с операционной строки). `inbound_registry` не архивируем.
+
+---
+
+## `giis_request_error`
+
+Сбои одного `giis_request`. Успешный Send и успешный Check сюда не пишутся. Ожидание `ACCEPTED` / `PROCESSING` тоже не пишется. Строка только добавляется.
+
+Внешнего ключа на `giis_request` нет: ArchiveWorker удаляет операционную строку, а `GiisRequestId` остаётся тем же в архиве. История карточки читается и после переноса.
+
+| Поле | Тип | Ограничения | Смысл |
+|---|---|---|---|
+| Id | uniqueidentifier | PK NONCLUSTERED | Идентификатор строки |
+| SeqId | bigint | IDENTITY, clustered unique | Порядок вставки |
+| GiisRequestId | uniqueidentifier | NOT NULL, индекс вместе с AttemptNo | REQ. Без FK |
+| AttemptNo | int | NOT NULL, unique (`GiisRequestId`, `AttemptNo`) | Номер сбоя внутри запроса, с 1 |
+| Kind | int | NOT NULL | 0 Send, 1 Check |
+| CreatedAt | datetimeoffset | NOT NULL | Когда сбой записан (UTC) |
+| Status | int | NOT NULL | `GiisRequestStatus` в момент сбоя |
+| GiisStatus | nvarchar(16) | NULL | Сырой статус ГИИС, если был |
+| ErrorCode | nvarchar(64) | NULL | Код |
+| Message | nvarchar(1000) | NULL | Текст для карточки |
+| MessageId | uniqueidentifier | NULL | messageId, если к этой попытке он уже был |
+
+На карточке список — эти строки. Если запрос потом дошёл до Success, строка успеха берётся из самого `giis_request`, в эту таблицу она не копируется.
 
 ---
 
@@ -280,6 +304,6 @@ Seed LotLoad: `SendBatch` и `SendGetBatch` — `MaxObjects` = **50**; `CheckBat
 
 1. `inbound_registry` PK: добавить `GoalType`.
 2. Check-политика уже в коде (`GiisCheckPolicy`); колонка `CheckAttemptCount` — миграция `RenameRetryCountToCheckAttemptCount`. Интервала 120 с нет.
-3. SeqId clustered + `gis_request_archive` — сделано в фазе 2.
+3. SeqId clustered + `giis_request_archive` — сделано в фазе 2.
 4. При большом снимке лота — `goal_item`.
-5. FK `business_goal.BatchId` → `batch`; убрать дубль `plan_step.GisRequestId`.
+5. FK `business_goal.BatchId` → `batch`; убрать дубль `plan_step.GiisRequestId`.

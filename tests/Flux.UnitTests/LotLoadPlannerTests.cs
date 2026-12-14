@@ -403,36 +403,36 @@ public class LotLoadPlannerTests
             Task.CompletedTask;
     }
 
-    private sealed class FakeRequests : IGisRequestRepository
+    private sealed class FakeRequests : IGiisRequestRepository
     {
-        public List<GisRequest> Items { get; } = [];
+        public List<GiisRequest> Items { get; } = [];
 
-        public Task AddAsync(GisRequest request, CancellationToken cancellationToken = default)
+        public Task AddAsync(GiisRequest request, CancellationToken cancellationToken = default)
         {
             Items.Add(request);
             return Task.CompletedTask;
         }
 
-        public Task<GisRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<GiisRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
 
-        public Task<GisRequest?> GetByIdempotencyKeyAsync(
+        public Task<GiisRequest?> GetByIdempotencyKeyAsync(
             string idempotencyKey,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Items.FirstOrDefault(x => x.IdempotencyKey == idempotencyKey));
 
-        public Task<IReadOnlyList<GisRequest>> ListReadyToSendAsync(
+        public Task<IReadOnlyList<GiisRequest>> ListReadyToSendAsync(
             int take,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<GisRequest>>([]);
+            Task.FromResult<IReadOnlyList<GiisRequest>>([]);
 
-        public Task<IReadOnlyList<GisRequest>> ListDueForCheckAsync(
+        public Task<IReadOnlyList<GiisRequest>> ListDueForCheckAsync(
             DateTimeOffset utcNow,
             int take,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<GisRequest>>([]);
+            Task.FromResult<IReadOnlyList<GiisRequest>>([]);
 
-        public Task UpdateAsync(GisRequest request, CancellationToken cancellationToken = default) =>
+        public Task UpdateAsync(GiisRequest request, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
         public Task<int> ArchiveTerminalAsync(
@@ -441,25 +441,33 @@ public class LotLoadPlannerTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(0);
 
-        public Task<IReadOnlyList<GisRequest>> ListRecentByMethodAsync(
+        public Task<IReadOnlyList<GiisRequest>> ListRecentByMethodAsync(
             string methodName,
             int take,
-            GisRequestStatus? status = null,
+            GiisRequestStatus? status = null,
             string? search = null,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<GisRequest>>([]);
+            Task.FromResult<IReadOnlyList<GiisRequest>>([]);
 
-        public Task<IReadOnlyList<GisRequestArchive>> ListRecentArchiveByMethodAsync(
+        public Task<IReadOnlyList<GiisRequestArchive>> ListRecentArchiveByMethodAsync(
             string methodName,
             int take,
-            GisRequestStatus? status = null,
+            GiisRequestStatus? status = null,
             string? search = null,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<GisRequestArchive>>([]);
+            Task.FromResult<IReadOnlyList<GiisRequestArchive>>([]);
 
-        public Task<IReadOnlyDictionary<GisRequestStatus, int>> CountByMethodAsync(
+        public Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(
             string methodName,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyDictionary<GisRequestStatus, int>>(new Dictionary<GisRequestStatus, int>());
+            Task.FromResult<IReadOnlyDictionary<GiisRequestStatus, int>>(new Dictionary<GiisRequestStatus, int>());
+
+        public Task AddErrorAsync(GiisRequestError error, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<IReadOnlyList<GiisRequestError>> ListErrorsAsync(
+            Guid gisRequestId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<GiisRequestError>>([]);
     }
 }
