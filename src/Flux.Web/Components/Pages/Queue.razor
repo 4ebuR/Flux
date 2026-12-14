@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @implements IDisposable
 @inject GiisReadInquiry Inquiry
+@inject IJSRuntime Js
 
 <div class="top">
     <strong>Интеграция с ГИИС ДМДК</strong>
@@ -16,9 +17,9 @@
         <div class="row">
             <label>
                 Ключ
-                <select @bind="keyName">
-                    <option value="uin">UIN_INP</option>
-                    <option value="setId">setID</option>
+                <select class="key-select" @bind="keyName">
+                    <option value="uin">УИН/ИНП партии</option>
+                    <option value="setId">ИНП партии комплектации</option>
                 </select>
             </label>
             <label>
@@ -26,15 +27,21 @@
                 <input @bind="keyValue" />
             </label>
             <label>
-                page
+                Номер страницы
                 <input @bind="pageText" />
             </label>
             <label>
-                size
-                <input @bind="sizeText" />
+                Размер страницы
+                <input @bind="sizeText" placeholder="не обязательно" />
             </label>
             <button @onclick="SubmitAsync" disabled="@busy">Отправить</button>
             <button class="ghost" @onclick="ReloadAsync">Обновить</button>
+        </div>
+        <div class="row" style="margin-top: 12px;">
+            <label>
+                Поиск
+                <input @bind="searchText" @bind:event="oninput" placeholder="REQ, ИНП или messageId" />
+            </label>
         </div>
         @if (!string.IsNullOrWhiteSpace(formError))
         {
@@ -42,58 +49,156 @@
         }
     </div>
 
+    <div class="counters">
+        <button class="counter @(statusFilter is null ? "active" : null)" @onclick="() => SetStatus(null)">
+            <strong>@Total</strong>
+            <span>Все запросы</span>
+        </button>
+        @foreach (var item in CounterOrder)
+        {
+            <button class="counter @(statusFilter == item ? "active" : null)" @onclick="() => SetStatus(item)">
+                <strong>@Count(item)</strong>
+                <span>@StatusText(item)</span>
+            </button>
+        }
+    </div>
+
     <div class="card">
         <table>
             <thead>
                 <tr>
+                    <th>Номер</th>
                     <th>Где</th>
                     <th>Статус</th>
                     <th>ГИИС</th>
+                    <th>Тип</th>
                     <th>Ключ</th>
-                    <th>messageId</th>
-                    <th>Check</th>
+                    <th>Создан / обновлён</th>
+                    <th>Длительность</th>
+                    <th>Попытки</th>
                     <th>Ошибка</th>
-                    <th>Обновлён</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var row in rows)
                 {
-                    <tr class="@(selected?.Id == row.Id ? "selected" : null)" @onclick="() => Select(row)">
+                    <tr class="@(highlightId == row.Id ? "selected" : null)" @onclick="() => highlightId = row.Id">
+                        <td>
+                            <button class="link" @onclick="() => Open(row)" @onclick:stopPropagation="true">REQ-@row.SeqId</button>
+                            <div class="sub">@ShortMessage(row.MessageId)</div>
+                        </td>
                         <td>@row.Place</td>
                         <td><span class="badge @StatusClass(row.Status)">@StatusText(row.Status)</span></td>
                         <td>@row.GiisStatus</td>
+                        <td>@row.KeyName</td>
                         <td>@row.SourceDocument</td>
-                        <td>@row.MessageId</td>
-                        <td>@row.CheckAttemptCount</td>
-                        <td>@row.ErrorCode</td>
-                        <td>@row.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
+                        <td>
+                            <div class="stack">
+                                <span>@row.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                                <span class="sub">@row.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                            </div>
+                        </td>
+                        <td>@Duration(row)</td>
+                        <td>@row.CheckAttemptCount/@MaxAttempts</td>
+                        <td>
+                            <div class="stack">
+                                <span>@row.ErrorCode</span>
+                                <span class="sub">@row.ErrorText</span>
+                            </div>
+                        </td>
                     </tr>
                 }
             </tbody>
         </table>
     </div>
-
-    @if (selected is not null)
-    {
-        <div class="card">
-            <h2>Ответ Check</h2>
-            <pre>@(string.IsNullOrWhiteSpace(selected.CheckResponseXml) ? "Пока нет ответа Check." : selected.CheckResponseXml)</pre>
-        </div>
-    }
 </div>
 
+@if (opened is not null)
+{
+    <div class="backdrop" @onclick="Close">
+        <div class="drawer" @onclick:stopPropagation="true">
+            <div class="row" style="justify-content: space-between;">
+                <h2 style="margin: 0;">REQ-@opened.SeqId</h2>
+                <button class="ghost" @onclick="Close">Закрыть</button>
+            </div>
+            <p class="hint">@opened.KeyName · @opened.SourceDocument</p>
+            <div class="tabs">
+                <button class="@(tab == "overview" ? "active" : null)" @onclick='() => tab = "overview"'>Обзор</button>
+                <button class="@(tab == "history" ? "active" : null)" @onclick='() => tab = "history"'>История попыток</button>
+                <button class="@(tab == "xml" ? "active" : null)" @onclick='() => tab = "xml"'>XML</button>
+            </div>
+            @if (tab == "overview")
+            {
+                @if (opened.KeyName is "UIN_INP" or "setID")
+                {
+                    <div class="drawer-actions">
+                        <button @onclick="RepeatAsync" disabled="@busy">Повторить отправку</button>
+                    </div>
+                }
+                <table>
+                    <tbody>
+                        <tr><th>Метод ГИИС</th><td>SendGetBatch</td></tr>
+                        <tr><th>Статус</th><td>@StatusText(opened.Status)</td></tr>
+                        <tr><th>Статус ГИИС</th><td>@opened.GiisStatus</td></tr>
+                        <tr><th>Тип ключа</th><td>@opened.KeyName</td></tr>
+                        <tr><th>Ключ</th><td>@opened.SourceDocument</td></tr>
+                        <tr><th>messageId</th><td>@opened.MessageId</td></tr>
+                        <tr><th>Создан</th><td>@opened.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td></tr>
+                        <tr><th>Обновлён</th><td>@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td></tr>
+                        <tr><th>Длительность</th><td>@Duration(opened)</td></tr>
+                        <tr><th>Попытки</th><td>@opened.CheckAttemptCount из @MaxAttempts</td></tr>
+                        <tr><th>Ошибка</th><td>@opened.ErrorCode<br />@opened.ErrorText</td></tr>
+                    </tbody>
+                </table>
+            }
+            else if (tab == "history")
+            {
+                <p>Сохраняется последний ответ Check и число попыток, не каждый промежуточный опрос.</p>
+                <p>@opened.CheckAttemptCount из @MaxAttempts · @StatusText(opened.Status) · @opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</p>
+                <p>@opened.ErrorText</p>
+            }
+            else
+            {
+                <div class="drawer-actions">
+                    <button class="ghost" @onclick="CopyXml">Скопировать XML</button>
+                </div>
+                <pre>@FormatXml(opened.CheckResponseXml)</pre>
+            }
+        </div>
+    </div>
+}
+
 @code {
+    private const int PageSize = 50;
+    private const int MaxAttempts = 100;
+    private static readonly GisRequestStatus[] CounterOrder =
+    [
+        GisRequestStatus.New,
+        GisRequestStatus.SentToProxy,
+        GisRequestStatus.Processing,
+        GisRequestStatus.Success,
+        GisRequestStatus.PartialSuccess,
+        GisRequestStatus.Error,
+        GisRequestStatus.Stopped,
+    ];
+
     private string keyName = "uin";
     private string keyValue = "";
-    private string pageText = "";
+    private string pageText = "1";
     private string sizeText = "";
+    private string searchText = "";
     private string? formError;
     private bool busy;
+    private GisRequestStatus? statusFilter;
+    private Dictionary<GisRequestStatus, int> counts = [];
     private List<GiisRequestRow> rows = [];
-    private GiisRequestRow? selected;
+    private Guid? highlightId;
+    private GiisRequestRow? opened;
+    private string tab = "overview";
     private PeriodicTimer? timer;
     private CancellationTokenSource? loop;
+
+    private int Total => counts.Values.Sum();
 
     protected override async Task OnInitializedAsync()
     {
@@ -120,11 +225,12 @@
 
     private async Task ReloadAsync()
     {
-        var fresh = await Inquiry.ListAsync(40);
-        rows = fresh.ToList();
-        if (selected is not null)
+        var screen = await Inquiry.LoadAsync(PageSize, statusFilter, searchText);
+        counts = screen.Counts.ToDictionary(x => x.Key, x => x.Value);
+        rows = screen.Rows.ToList();
+        if (opened is not null)
         {
-            selected = rows.FirstOrDefault(x => x.Id == selected.Id);
+            opened = rows.FirstOrDefault(x => x.Id == opened.Id) ?? opened;
         }
     }
 
@@ -134,8 +240,8 @@
         busy = true;
         try
         {
-            int? page = ParseOptional(pageText, "page");
-            int? size = ParseOptional(sizeText, "size");
+            int? page = ParseOptional(pageText, "Номер страницы");
+            int? size = ParseOptional(sizeText, "Размер страницы");
             await Inquiry.SubmitAsync(keyName, keyValue, page, size);
             keyValue = "";
             await ReloadAsync();
@@ -149,6 +255,67 @@
             busy = false;
         }
     }
+
+    private async Task SetStatus(GisRequestStatus? status)
+    {
+        statusFilter = statusFilter == status ? null : status;
+        await ReloadAsync();
+    }
+
+    private void Open(GiisRequestRow row)
+    {
+        highlightId = row.Id;
+        opened = row;
+        tab = "overview";
+    }
+
+    private void Close() => opened = null;
+
+    private async Task RepeatAsync()
+    {
+        if (opened is null)
+        {
+            return;
+        }
+
+        var key = opened.KeyName switch
+        {
+            "UIN_INP" => "uin",
+            "setID" => "setId",
+            _ => null,
+        };
+        if (key is null)
+        {
+            return;
+        }
+
+        formError = null;
+        busy = true;
+        try
+        {
+            await Inquiry.SubmitAsync(key, opened.SourceDocument, page: 1, size: null);
+            await ReloadAsync();
+            Close();
+        }
+        catch (Exception ex)
+        {
+            formError = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task CopyXml()
+    {
+        if (opened?.CheckResponseXml is { Length: > 0 } xml)
+        {
+            await Js.InvokeVoidAsync("fluxCopy", FormatXml(xml));
+        }
+    }
+
+    private int Count(GisRequestStatus status) => counts.GetValueOrDefault(status);
 
     private static int? ParseOptional(string text, string name)
     {
@@ -165,7 +332,47 @@
         return number;
     }
 
-    private void Select(GiisRequestRow row) => selected = row;
+    private static string Duration(GiisRequestRow row)
+    {
+        var seconds = (row.UpdatedAt - row.CreatedAt).TotalSeconds;
+        if (seconds < 0)
+        {
+            seconds = 0;
+        }
+
+        var text = seconds < 10
+            ? seconds.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("ru-RU"))
+            : Math.Round(seconds).ToString("0", System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
+        return text + " с";
+    }
+
+    private static string ShortMessage(Guid? messageId)
+    {
+        if (messageId is not { } id)
+        {
+            return "—";
+        }
+
+        var text = id.ToString("D");
+        return text.Length <= 13 ? text : text[..8] + "…" + text[^4..];
+    }
+
+    private static string FormatXml(string? xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml))
+        {
+            return "Пока нет ответа Check.";
+        }
+
+        try
+        {
+            return System.Xml.Linq.XDocument.Parse(xml).ToString();
+        }
+        catch (System.Xml.XmlException)
+        {
+            return xml;
+        }
+    }
 
     private static string StatusText(GisRequestStatus status) => status switch
     {

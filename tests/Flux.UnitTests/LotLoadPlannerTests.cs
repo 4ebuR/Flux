@@ -444,13 +444,22 @@ public class LotLoadPlannerTests
         public Task<IReadOnlyList<GisRequest>> ListRecentByMethodAsync(
             string methodName,
             int take,
+            GisRequestStatus? status = null,
+            string? search = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<GisRequest>>([]);
 
         public Task<IReadOnlyList<GisRequestArchive>> ListRecentArchiveByMethodAsync(
             string methodName,
             int take,
+            GisRequestStatus? status = null,
+            string? search = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<GisRequestArchive>>([]);
+
+        public Task<IReadOnlyDictionary<GisRequestStatus, int>> CountByMethodAsync(
+            string methodName,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<GisRequestStatus, int>>(new Dictionary<GisRequestStatus, int>());
     }
 }

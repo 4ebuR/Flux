@@ -35,11 +35,20 @@ public interface IGisRequestRepository
     Task<IReadOnlyList<GisRequest>> ListRecentByMethodAsync(
         string methodName,
         int take,
+        GisRequestStatus? status = null,
+        string? search = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Последние архивные запросы метода, новые сверху.</summary>
     Task<IReadOnlyList<GisRequestArchive>> ListRecentArchiveByMethodAsync(
         string methodName,
         int take,
+        GisRequestStatus? status = null,
+        string? search = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Сколько запросов метода в очереди и архиве по каждому статусу.</summary>
+    Task<IReadOnlyDictionary<GisRequestStatus, int>> CountByMethodAsync(
+        string methodName,
         CancellationToken cancellationToken = default);
 }
