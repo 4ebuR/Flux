@@ -15,10 +15,13 @@ public sealed class FluxDbContext(DbContextOptions<FluxDbContext> options) : DbC
     public DbSet<PlanStep> PlanSteps => Set<PlanStep>();
 
     /// <summary>Транспортные запросы GIIS.</summary>
-    public DbSet<GisRequest> GisRequests => Set<GisRequest>();
+    public DbSet<GiisRequest> GiisRequests => Set<GiisRequest>();
 
     /// <summary>Архив закрытых транспортных запросов.</summary>
-    public DbSet<GisRequestArchive> GisRequestArchives => Set<GisRequestArchive>();
+    public DbSet<GiisRequestArchive> GiisRequestArchives => Set<GiisRequestArchive>();
+
+    /// <summary>Сбои Send и Check. Успешные вызовы не хранятся.</summary>
+    public DbSet<GiisRequestError> GiisRequestErrors => Set<GiisRequestError>();
 
     /// <summary>Партии.</summary>
     public DbSet<Batch> Batches => Set<Batch>();

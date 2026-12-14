@@ -13,7 +13,7 @@ namespace Flux.Application.Giis;
 public sealed class GiisReadInquiry(
     IBusinessGoalRepository goals,
     IPlanStepRepository steps,
-    IGisRequestRepository requests,
+    IGiisRequestRepository requests,
     IUnitOfWork uow,
     IClock clock)
 {
@@ -84,21 +84,21 @@ public sealed class GiisReadInquiry(
                 WaveNumber = 0,
                 MethodName = GiisMethodPair.SendGetBatch,
                 PlannedParamsJson = planned,
-                GisRequestId = requestGuid,
+                GiisRequestId = requestGuid,
                 Status = PlanStepStatus.Dispatched,
                 CreatedAt = now,
                 UpdatedAt = now,
             },
             cancellationToken);
         await requests.AddAsync(
-            new GisRequest
+            new GiisRequest
             {
                 Id = requestGuid,
                 MethodName = GiisMethodPair.SendGetBatch,
                 SourceDocument = value,
                 RequestId = keyName + ":" + submission,
                 IdempotencyKey = $"{GoalTypes.GiisQuery}|{value}|{GiisMethodPair.SendGetBatch}|{submission}",
-                Status = GisRequestStatus.New,
+                Status = GiisRequestStatus.New,
                 IsMutating = false,
                 PlanStepId = stepId,
                 CreatedAt = now,
@@ -111,7 +111,7 @@ public sealed class GiisReadInquiry(
     /// <summary>Очередь и архив SendGetBatch, новые сверху, и счётчики по всем статусам.</summary>
     public async Task<GiisQueueScreen> LoadAsync(
         int take,
-        GisRequestStatus? status,
+        GiisRequestStatus? status,
         string? search,
         CancellationToken cancellationToken = default)
     {
@@ -128,7 +128,7 @@ public sealed class GiisReadInquiry(
         return new GiisQueueScreen(rows, counts);
     }
 
-    private static GiisRequestRow ToRow(GisRequest x) => new(
+    private static GiisRequestRow ToRow(GiisRequest x) => new(
         x.Id,
         x.SeqId,
         "Очередь",
@@ -146,7 +146,7 @@ public sealed class GiisReadInquiry(
         x.SendRequestXml,
         x.CheckAttemptCount);
 
-    private static GiisRequestRow ToArchiveRow(GisRequestArchive x) => new(
+    private static GiisRequestRow ToArchiveRow(GiisRequestArchive x) => new(
         x.Id,
         x.SeqId,
         "Архив",
@@ -200,19 +200,35 @@ public sealed class GiisReadInquiry(
 
         return errorInfoJson;
     }
+
+    /// <summary>Сбои запроса для вкладки истории. Успех сюда не входит.</summary>
+    public async Task<IReadOnlyList<GiisRequestErrorRow>> ListErrorsAsync(
+        Guid gisRequestId,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await requests.ListErrorsAsync(gisRequestId, cancellationToken);
+        return rows.Select(x => new GiisRequestErrorRow(
+            x.AttemptNo,
+            x.Kind,
+            x.CreatedAt,
+            x.Status,
+            x.GiisStatus,
+            x.ErrorCode,
+            x.Message)).ToList();
+    }
 }
 
 /// <summary>Строки экрана и счётчики по всем запросам метода.</summary>
 public sealed record GiisQueueScreen(
     IReadOnlyList<GiisRequestRow> Rows,
-    IReadOnlyDictionary<GisRequestStatus, int> Counts);
+    IReadOnlyDictionary<GiisRequestStatus, int> Counts);
 
 /// <summary>Строка очереди или архива для экрана.</summary>
 public sealed record GiisRequestRow(
     Guid Id,
     long SeqId,
     string Place,
-    GisRequestStatus Status,
+    GiisRequestStatus Status,
     string? GiisStatus,
     Guid? MessageId,
     string KeyName,
@@ -225,3 +241,13 @@ public sealed record GiisRequestRow(
     string? CheckResponseXml,
     string? SendRequestXml,
     int CheckAttemptCount);
+
+/// <summary>Одна строка истории сбоев.</summary>
+public sealed record GiisRequestErrorRow(
+    int AttemptNo,
+    GiisRequestErrorKind Kind,
+    DateTimeOffset CreatedAt,
+    GiisRequestStatus Status,
+    string? GiisStatus,
+    string? ErrorCode,
+    string? Message);

@@ -13,7 +13,7 @@ Typed C# DTO всё равно есть в коде. JSON — форма хра�
 | Ключ | Таблица | Защищает от |
 |---|---|---|
 | `(SourceSystem, ExternalId)` | `inbound_registry` | повторный захват той же задачи CADAS |
-| `IdempotencyKey` | `gis_request` UNIQUE | второй **Send** той же операции в ГИИС |
+| `IdempotencyKey` | `giis_request` UNIQUE | второй **Send** той же операции в ГИИС |
 
 `IdempotencyKey` **не** равен `PlanStep.Id`. Иначе баг планировщика с двумя шагами на те же пакеты спокойно сделает два Send.
 
@@ -49,9 +49,9 @@ LotLoad|T1|SendBatch|packets:{sha256("P2")}     ← волна retry тольк�
 
 Повторная вставка того же ключа → unique violation → воркер берёт **уже существующую** строку (`messageId` если Send уже ушёл). `Guid.NewGuid()` в ключе запрещён: коллизий не будет и защиты тоже.
 
-Check отдельного ключа не имеет: это продолжение того же `gis_request`.
+Check отдельного ключа не имеет: это продолжение того же `giis_request`.
 
-Колонки `SourceDocument` и `RequestId` на `gis_request` — разборные части того же ключа (поиск, диагностика). Сам UNIQUE — на полной строке `IdempotencyKey`.
+Колонки `SourceDocument` и `RequestId` на `giis_request` — разборные части того же ключа (поиск, диагностика). Сам UNIQUE — на полной строке `IdempotencyKey`.
 
 После архива ключ исчезает из горячей таблицы. Повторный Send того же лота всё равно закрыт `inbound_registry`.
 
@@ -147,7 +147,7 @@ Planner **не** перечитывает состав лота из CADAS на 
 
 ### `plan_step.ObservedResultJson` — разобранный Check для Planner
 
-Пишет Observe после терминального Check. Сырой XML остаётся в `gis_request.CheckResponseXml`. Planner XML не читает.
+Пишет Observe после терминального Check. Сырой XML остаётся в `giis_request.CheckResponseXml`. Planner XML не читает.
 
 GetBatch:
 
@@ -166,7 +166,7 @@ SendBatch:
 
 Отсюда новая волна только по `failure[]`. Успешные index в XML больше не попадают.
 
-### `gis_request.ErrorInfoJson` — транспорт, не бизнес
+### `giis_request.ErrorInfoJson` — транспорт, не бизнес
 
 SOAP fault, таймаут, `ValidateXML`, «messageId есть, Check не нашёл». Для Health и разбора. Код ошибки дублируется в `ErrorCode`. Planner по этому полю гейты не считает — он смотрит `ObservedResultJson` и статус шага.
 

@@ -4,7 +4,7 @@ using Flux.Domain.Enums;
 
 namespace Flux.UnitTests;
 
-public class GisRequestCheckMapperTests
+public class GiisRequestCheckMapperTests
 {
     [Fact]
     public void PartialSuccess_WhenBothArraysPresent()
@@ -20,8 +20,8 @@ public class GisRequestCheckMapperTests
             null,
             null);
 
-        Assert.Equal(GisRequestStatus.PartialSuccess, GisRequestCheckMapper.ToStatus(check));
-        var json = GisRequestCheckMapper.ToObservedResultJson(check);
+        Assert.Equal(GiisRequestStatus.PartialSuccess, GiisRequestCheckMapper.ToStatus(check));
+        var json = GiisRequestCheckMapper.ToObservedResultJson(check);
         Assert.Contains("P1", json, StringComparison.Ordinal);
         Assert.Contains("P2", json, StringComparison.Ordinal);
     }
@@ -40,7 +40,7 @@ public class GisRequestCheckMapperTests
             null,
             20000);
 
-        Assert.Equal(GisRequestStatus.Success, GisRequestCheckMapper.ToStatus(check));
-        Assert.Contains("1", GisRequestCheckMapper.ToObservedResultJson(check), StringComparison.Ordinal);
+        Assert.Equal(GiisRequestStatus.Success, GiisRequestCheckMapper.ToStatus(check));
+        Assert.Contains("1", GiisRequestCheckMapper.ToObservedResultJson(check), StringComparison.Ordinal);
     }
 }

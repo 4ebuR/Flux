@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace Flux.Infrastructure.Giis;
 
 /// <summary>
-/// SOAP HttpClient к ProxyService. SecretKey только в Envelope, в gis_request не пишется.
+/// SOAP HttpClient к ProxyService. SecretKey только в Envelope, в giis_request не пишется.
 /// </summary>
 public sealed class GiisSoapClient : IGiisProxyClient, IGiisHealthClient
 {

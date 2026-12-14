@@ -23,7 +23,7 @@ public sealed class WorkersOptions
     /// <summary>Сколько due Check за тик.</summary>
     public int CheckBatchSize { get; set; } = 10;
 
-    /// <summary>Пауза архива gis_request, секунды.</summary>
+    /// <summary>Пауза архива giis_request, секунды.</summary>
     public int ArchivePollSeconds { get; set; } = 60;
 
     /// <summary>Сколько терминальных запросов переносить за тик.</summary>
@@ -55,7 +55,7 @@ public sealed class WorkersOptions
 
     /// <summary>
     /// Захват задач CADAS, ожидание ведомости, планировщик лота и запись результата в CADAS.
-    /// Пока выключено: служба только шлёт и проверяет уже созданные gis_request.
+    /// Пока выключено: служба только шлёт и проверяет уже созданные giis_request.
     /// </summary>
     public bool EnableCadasWorkers { get; set; }
 }

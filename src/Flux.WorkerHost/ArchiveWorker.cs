@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 namespace Flux.WorkerHost;
 
 /// <summary>
-/// Перенос терминальных gis_request в gis_request_archive, чтобы CheckWorker не сканировал закрытые строки.
+/// Перенос терминальных giis_request в giis_request_archive, чтобы CheckWorker не сканировал закрытые строки.
 /// </summary>
 public sealed class ArchiveWorker(
     IServiceScopeFactory scopeFactory,
@@ -20,7 +20,7 @@ public sealed class ArchiveWorker(
             try
             {
                 using var scope = scopeFactory.CreateScope();
-                var requests = scope.ServiceProvider.GetRequiredService<IGisRequestRepository>();
+                var requests = scope.ServiceProvider.GetRequiredService<IGiisRequestRepository>();
                 var clock = scope.ServiceProvider.GetRequiredService<IClock>();
                 var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
                 var take = Math.Max(1, workersOptions.Value.ArchiveBatchSize);
@@ -28,7 +28,7 @@ public sealed class ArchiveWorker(
                 if (moved > 0)
                 {
                     await uow.SaveChangesAsync(stoppingToken);
-                    logger.LogInformation("ArchiveWorker: перенесено {Count} gis_request.", moved);
+                    logger.LogInformation("ArchiveWorker: перенесено {Count} giis_request.", moved);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

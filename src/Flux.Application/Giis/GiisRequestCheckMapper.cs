@@ -6,47 +6,47 @@ using Flux.Domain.Enums;
 namespace Flux.Application.Giis;
 
 /// <summary>
-/// Перевод разобранного Check в статус gis_request и ObservedResultJson.
+/// Перевод разобранного Check в статус giis_request и ObservedResultJson.
 /// Без SOAP и без решений Planner (массу не масштабирует).
 /// </summary>
-public static class GisRequestCheckMapper
+public static class GiisRequestCheckMapper
 {
     /// <summary>Статус транспорта после Check.</summary>
-    public static GisRequestStatus ToStatus(GiisCheckResult check)
+    public static GiisRequestStatus ToStatus(GiisCheckResult check)
     {
         ArgumentNullException.ThrowIfNull(check);
 
         if (check.IsPending)
         {
-            return GisRequestStatus.Processing;
+            return GiisRequestStatus.Processing;
         }
 
         if (check.IsFatal)
         {
-            return GisRequestStatus.Error;
+            return GiisRequestStatus.Error;
         }
 
         if (check.Failure.Count > 0 && check.Success.Count > 0)
         {
-            return GisRequestStatus.PartialSuccess;
+            return GiisRequestStatus.PartialSuccess;
         }
 
         if (check.Failure.Count > 0)
         {
-            return GisRequestStatus.Error;
+            return GiisRequestStatus.Error;
         }
 
         if (check.Success.Count > 0 || check.WeightRaw.HasValue)
         {
-            return GisRequestStatus.Success;
+            return GiisRequestStatus.Success;
         }
 
         if (!string.IsNullOrWhiteSpace(check.ErrorMessage))
         {
-            return GisRequestStatus.Error;
+            return GiisRequestStatus.Error;
         }
 
-        return GisRequestStatus.Processing;
+        return GiisRequestStatus.Processing;
     }
 
     /// <summary>JSON для plan_step.ObservedResultJson.</summary>

@@ -30,7 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IClock, SystemClock>();
         services.AddScoped<IBusinessGoalRepository, BusinessGoalRepository>();
         services.AddScoped<IPlanStepRepository, PlanStepRepository>();
-        services.AddScoped<IGisRequestRepository, GisRequestRepository>();
+        services.AddScoped<IGiisRequestRepository, GiisRequestRepository>();
         services.AddScoped<IBatchRepository, BatchRepository>();
         services.AddScoped<IInboundRegistryRepository, InboundRegistryRepository>();
         services.AddScoped<IGiisMethodRepository, GiisMethodRepository>();

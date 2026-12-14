@@ -5,15 +5,17 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Flux.Infrastructure.Persistence.Configurations;
 
 /// <summary>
-/// EF-конфигурация таблицы gis_request.
+/// EF-конфигурация giis_request_archive.
 /// </summary>
-internal sealed class GisRequestConfiguration : IEntityTypeConfiguration<GisRequest>
+internal sealed class GiisRequestArchiveConfiguration : IEntityTypeConfiguration<GiisRequestArchive>
 {
     /// <inheritdoc />
-    public void Configure(EntityTypeBuilder<GisRequest> builder)
+    public void Configure(EntityTypeBuilder<GiisRequestArchive> builder)
     {
-        builder.ToTable("gis_request");
-        ClusteredSeqId.Apply(builder);
+        builder.ToTable("giis_request_archive");
+        builder.HasKey(x => x.SeqId).IsClustered();
+        builder.Property(x => x.SeqId).ValueGeneratedNever();
+        builder.HasIndex(x => x.Id).IsUnique();
         builder.Property(x => x.MethodName).HasMaxLength(64).IsRequired();
         builder.Property(x => x.SourceDocument).HasMaxLength(128).IsRequired();
         builder.Property(x => x.RequestId).HasMaxLength(128).IsRequired();
@@ -25,19 +27,7 @@ internal sealed class GisRequestConfiguration : IEntityTypeConfiguration<GisRequ
         builder.Property(x => x.CheckResponseXml).HasColumnType("xml");
         builder.Property(x => x.ErrorCode).HasMaxLength(64);
         builder.Property(x => x.ErrorInfoJson).HasColumnType("nvarchar(max)");
-        builder.Property(x => x.RowVersion).IsRowVersion();
-
-        builder.HasOne(x => x.PlanStep)
-            .WithOne(x => x.GisRequest)
-            .HasForeignKey<GisRequest>(x => x.PlanStepId)
-            .OnDelete(DeleteBehavior.SetNull);
-
-        builder.Property(x => x.CheckAttemptCount).IsRequired();
-        builder.Property(x => x.CheckDelaySeconds).IsRequired();
-        builder.HasIndex(x => x.IdempotencyKey).IsUnique();
-        builder.HasIndex(x => x.Status);
-        builder.HasIndex(x => x.NextCheckAt);
-        builder.HasIndex(x => x.MessageId);
-        builder.HasIndex(x => x.PlanStepId);
+        builder.HasIndex(x => x.IdempotencyKey);
+        builder.HasIndex(x => x.ArchivedAt);
     }
 }

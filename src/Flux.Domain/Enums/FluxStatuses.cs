@@ -36,7 +36,7 @@ public enum PlanStepStatus
     /// <summary>Шаг запланирован, запрос в GIIS ещё не отправлен.</summary>
     Planned = 0,
 
-    /// <summary>Шаг передан транспортному слою (создан GisRequest).</summary>
+    /// <summary>Шаг передан транспортному слою (создан GiisRequest).</summary>
     Dispatched = 1,
 
     /// <summary>Шаг выполнен успешно по всем объектам пакета.</summary>
@@ -55,7 +55,7 @@ public enum PlanStepStatus
 /// <summary>
 /// Внутренний статус транспортного запроса к GIIS (Send/Check).
 /// </summary>
-public enum GisRequestStatus
+public enum GiisRequestStatus
 {
     /// <summary>Запрос создан, отправка не выполнялась.</summary>
     New = 0,
@@ -77,4 +77,16 @@ public enum GisRequestStatus
 
     /// <summary>Запрос остановлен.</summary>
     Stopped = 6,
+}
+
+/// <summary>
+/// Какой вызов записал строку в giis_request_error.
+/// </summary>
+public enum GiisRequestErrorKind
+{
+    /// <summary>Send не вернул messageId или не собрал XML.</summary>
+    Send = 0,
+
+    /// <summary>Check вернул ошибку, частичный успех или исчерпал лимит.</summary>
+    Check = 1,
 }

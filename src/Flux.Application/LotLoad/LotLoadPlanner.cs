@@ -12,7 +12,7 @@ namespace Flux.Application.LotLoad;
 /// </summary>
 public sealed class LotLoadPlanner(
     IPlanStepRepository steps,
-    IGisRequestRepository requests,
+    IGiisRequestRepository requests,
     IGiisMethodRepository methods,
     IBatchRepository batches,
     ILotOverlay overlay,
@@ -460,13 +460,13 @@ public sealed class LotLoadPlanner(
             WaveNumber = wave,
             MethodName = method,
             PlannedParamsJson = planned,
-            GisRequestId = requestId,
+            GiisRequestId = requestId,
             Status = PlanStepStatus.Dispatched,
             CreatedAt = now,
             UpdatedAt = now,
         };
 
-    private static GisRequest NewRequest(
+    private static GiisRequest NewRequest(
         Guid id,
         Guid stepId,
         string method,
@@ -482,7 +482,7 @@ public sealed class LotLoadPlanner(
             SourceDocument = taskGuid,
             RequestId = requestId,
             IdempotencyKey = idempotencyKey,
-            Status = GisRequestStatus.New,
+            Status = GiisRequestStatus.New,
             IsMutating = isMutating,
             PlanStepId = stepId,
             CreatedAt = now,

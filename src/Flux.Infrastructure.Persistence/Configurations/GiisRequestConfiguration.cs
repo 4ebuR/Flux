@@ -5,17 +5,15 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Flux.Infrastructure.Persistence.Configurations;
 
 /// <summary>
-/// EF-конфигурация gis_request_archive.
+/// EF-конфигурация таблицы giis_request.
 /// </summary>
-internal sealed class GisRequestArchiveConfiguration : IEntityTypeConfiguration<GisRequestArchive>
+internal sealed class GiisRequestConfiguration : IEntityTypeConfiguration<GiisRequest>
 {
     /// <inheritdoc />
-    public void Configure(EntityTypeBuilder<GisRequestArchive> builder)
+    public void Configure(EntityTypeBuilder<GiisRequest> builder)
     {
-        builder.ToTable("gis_request_archive");
-        builder.HasKey(x => x.SeqId).IsClustered();
-        builder.Property(x => x.SeqId).ValueGeneratedNever();
-        builder.HasIndex(x => x.Id).IsUnique();
+        builder.ToTable("giis_request");
+        ClusteredSeqId.Apply(builder);
         builder.Property(x => x.MethodName).HasMaxLength(64).IsRequired();
         builder.Property(x => x.SourceDocument).HasMaxLength(128).IsRequired();
         builder.Property(x => x.RequestId).HasMaxLength(128).IsRequired();
@@ -27,7 +25,19 @@ internal sealed class GisRequestArchiveConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.CheckResponseXml).HasColumnType("xml");
         builder.Property(x => x.ErrorCode).HasMaxLength(64);
         builder.Property(x => x.ErrorInfoJson).HasColumnType("nvarchar(max)");
-        builder.HasIndex(x => x.IdempotencyKey);
-        builder.HasIndex(x => x.ArchivedAt);
+        builder.Property(x => x.RowVersion).IsRowVersion();
+
+        builder.HasOne(x => x.PlanStep)
+            .WithOne(x => x.GiisRequest)
+            .HasForeignKey<GiisRequest>(x => x.PlanStepId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.Property(x => x.CheckAttemptCount).IsRequired();
+        builder.Property(x => x.CheckDelaySeconds).IsRequired();
+        builder.HasIndex(x => x.IdempotencyKey).IsUnique();
+        builder.HasIndex(x => x.Status);
+        builder.HasIndex(x => x.NextCheckAt);
+        builder.HasIndex(x => x.MessageId);
+        builder.HasIndex(x => x.PlanStepId);
     }
 }

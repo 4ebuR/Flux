@@ -148,6 +148,16 @@
             <div class="drawer-body">
                 @if (tab == "overview")
                 {
+                    @if (HasCurrentError(opened))
+                    {
+                        <div class="error-banner">
+                            @if (!string.IsNullOrWhiteSpace(opened.ErrorCode))
+                            {
+                                <strong>@opened.ErrorCode</strong>
+                            }
+                            <span>@opened.ErrorText</span>
+                        </div>
+                    }
                     <div class="facts">
                         <div><span>Метод ГИИС</span><span>SendGetBatch</span></div>
                         <div><span>Статус</span><span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span></div>
@@ -159,21 +169,50 @@
                         <div><span>Обновлён</span><span class="muted">@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span></div>
                         <div><span>Длительность</span><span>@Duration(opened)</span></div>
                         <div><span>Попытки</span><span>@opened.CheckAttemptCount из @MaxAttempts</span></div>
-                        <div><span>Ошибка</span><span>@opened.ErrorCode<br /><span class="muted">@opened.ErrorText</span></span></div>
                     </div>
                 }
                 else if (tab == "history")
                 {
-                    <p class="hint">Сохраняется последний ответ Check и число попыток, не каждый промежуточный опрос.</p>
-                    <div class="attempt">
-                        <span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span>
-                        <span class="muted">@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
-                        <p>@opened.CheckAttemptCount из @MaxAttempts</p>
-                        @if (!string.IsNullOrWhiteSpace(opened.ErrorText))
+                    @if (errors.Count == 0 && opened.Status != GiisRequestStatus.Success && HasCurrentError(opened))
+                    {
+                        <div class="history-item">
+                            <span class="history-no">1</span>
+                            <div>
+                                <span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span>
+                                <span class="muted">@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                                <p>@ErrorLine(opened.ErrorCode, opened.ErrorText)</p>
+                            </div>
+                        </div>
+                    }
+                    else if (errors.Count == 0)
+                    {
+                        <p class="hint">Ошибок не было.</p>
+                    }
+                    else
+                    {
+                        @foreach (var error in errors)
                         {
-                            <p>@opened.ErrorText</p>
+                            <div class="history-item">
+                                <span class="history-no">@error.AttemptNo</span>
+                                <div>
+                                    <span class="badge @StatusClass(error.Status)">@StatusText(error.Status)</span>
+                                    <span class="muted">@KindText(error.Kind) · @error.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                                    <p>@ErrorLine(error.ErrorCode, error.Message)</p>
+                                </div>
+                            </div>
                         }
-                    </div>
+                        @if (opened.Status == GiisRequestStatus.Success)
+                        {
+                            <div class="history-item">
+                                <span class="history-no">@(errors.Count + 1)</span>
+                                <div>
+                                    <span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span>
+                                    <span class="muted">@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                                    <p>@opened.GiisStatus</p>
+                                </div>
+                            </div>
+                        }
+                    }
                 }
                 else
                 {
@@ -189,9 +228,10 @@
                     <pre>@FormatXml(opened.CheckResponseXml)</pre>
                 }
             </div>
-            @if (opened.KeyName is "UIN_INP" or "setID")
-            {
-                <div class="drawer-foot">
+            <div class="drawer-foot">
+                <button type="button" class="btn ghost" @onclick="Close">Закрыть</button>
+                @if (opened.KeyName is "UIN_INP" or "setID")
+                {
                     <button type="button" class="btn" @onclick="RepeatAsync" disabled="@busy">
                         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                             <path d="M2.5 8a5.5 5.5 0 0 1 9.2-4.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
@@ -201,8 +241,8 @@
                         </svg>
                         Повторить отправку
                     </button>
-                </div>
-            }
+                }
+            </div>
         </div>
     </div>
 }
@@ -210,15 +250,15 @@
 @code {
     private const int PageSize = 50;
     private const int MaxAttempts = 100;
-    private static readonly GisRequestStatus[] CounterOrder =
+    private static readonly GiisRequestStatus[] CounterOrder =
     [
-        GisRequestStatus.New,
-        GisRequestStatus.SentToProxy,
-        GisRequestStatus.Processing,
-        GisRequestStatus.Success,
-        GisRequestStatus.PartialSuccess,
-        GisRequestStatus.Error,
-        GisRequestStatus.Stopped,
+        GiisRequestStatus.New,
+        GiisRequestStatus.SentToProxy,
+        GiisRequestStatus.Processing,
+        GiisRequestStatus.Success,
+        GiisRequestStatus.PartialSuccess,
+        GiisRequestStatus.Error,
+        GiisRequestStatus.Stopped,
     ];
 
     private string keyName = "uin";
@@ -228,11 +268,12 @@
     private string searchText = "";
     private string? formError;
     private bool busy;
-    private GisRequestStatus? statusFilter;
-    private Dictionary<GisRequestStatus, int> counts = [];
+    private GiisRequestStatus? statusFilter;
+    private Dictionary<GiisRequestStatus, int> counts = [];
     private List<GiisRequestRow> rows = [];
     private Guid? highlightId;
     private GiisRequestRow? opened;
+    private List<GiisRequestErrorRow> errors = [];
     private string tab = "overview";
     private PeriodicTimer? timer;
     private CancellationTokenSource? loop;
@@ -270,6 +311,7 @@
         if (opened is not null)
         {
             opened = rows.FirstOrDefault(x => x.Id == opened.Id) ?? opened;
+            await LoadErrorsAsync();
         }
     }
 
@@ -306,20 +348,37 @@
         await ReloadAsync();
     }
 
-    private async Task SetStatus(GisRequestStatus? status)
+    private async Task SetStatus(GiisRequestStatus? status)
     {
         statusFilter = statusFilter == status ? null : status;
         await ReloadAsync();
     }
 
-    private void Open(GiisRequestRow row)
+    private async Task Open(GiisRequestRow row)
     {
         highlightId = row.Id;
         opened = row;
         tab = "overview";
+        await LoadErrorsAsync();
     }
 
-    private void Close() => opened = null;
+    private void Close()
+    {
+        opened = null;
+        errors = [];
+    }
+
+    private async Task LoadErrorsAsync()
+    {
+        if (opened is null)
+        {
+            errors = [];
+            return;
+        }
+
+        var fresh = await Inquiry.ListErrorsAsync(opened.Id);
+        errors = fresh.ToList();
+    }
 
     private async Task RepeatAsync()
     {
@@ -365,7 +424,7 @@
         }
     }
 
-    private int Count(GisRequestStatus status) => counts.GetValueOrDefault(status);
+    private int Count(GiisRequestStatus status) => counts.GetValueOrDefault(status);
 
     private static int? ParseOptional(string text, string name)
     {
@@ -424,39 +483,64 @@
         }
     }
 
-    private static string StatusText(GisRequestStatus status) => status switch
-    {
-        GisRequestStatus.New => "Новый",
-        GisRequestStatus.SentToProxy => "Отправлен",
-        GisRequestStatus.Processing => "В обработке",
-        GisRequestStatus.Success => "Успех",
-        GisRequestStatus.PartialSuccess => "Частичный успех",
-        GisRequestStatus.Error => "Ошибка",
-        GisRequestStatus.Stopped => "Остановлен",
-        _ => status.ToString(),
-    };
+    private static bool HasCurrentError(GiisRequestRow row) =>
+        !string.IsNullOrWhiteSpace(row.ErrorCode) || !string.IsNullOrWhiteSpace(row.ErrorText);
 
-    private static string StatusClass(GisRequestStatus status) => status switch
+    private static string ErrorLine(string? code, string? message)
     {
-        GisRequestStatus.New => "s-new",
-        GisRequestStatus.SentToProxy => "s-sent",
-        GisRequestStatus.Processing => "s-run",
-        GisRequestStatus.Success => "s-ok",
-        GisRequestStatus.PartialSuccess => "s-part",
-        GisRequestStatus.Error => "s-err",
-        GisRequestStatus.Stopped => "s-stop",
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return message ?? "";
+        }
+
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return code;
+        }
+
+        return code + " · " + message;
+    }
+
+    private static string KindText(GiisRequestErrorKind kind) => kind switch
+    {
+        GiisRequestErrorKind.Send => "Send",
+        GiisRequestErrorKind.Check => "Check",
         _ => "",
     };
 
-    private static string ToneClass(GisRequestStatus status) => status switch
+    private static string StatusText(GiisRequestStatus status) => status switch
     {
-        GisRequestStatus.New => "tone-new",
-        GisRequestStatus.SentToProxy => "tone-sent",
-        GisRequestStatus.Processing => "tone-run",
-        GisRequestStatus.Success => "tone-ok",
-        GisRequestStatus.PartialSuccess => "tone-part",
-        GisRequestStatus.Error => "tone-err",
-        GisRequestStatus.Stopped => "tone-stop",
+        GiisRequestStatus.New => "Новый",
+        GiisRequestStatus.SentToProxy => "Отправлен",
+        GiisRequestStatus.Processing => "В обработке",
+        GiisRequestStatus.Success => "Успех",
+        GiisRequestStatus.PartialSuccess => "Частичный успех",
+        GiisRequestStatus.Error => "Ошибка",
+        GiisRequestStatus.Stopped => "Остановлен",
+        _ => status.ToString(),
+    };
+
+    private static string StatusClass(GiisRequestStatus status) => status switch
+    {
+        GiisRequestStatus.New => "s-new",
+        GiisRequestStatus.SentToProxy => "s-sent",
+        GiisRequestStatus.Processing => "s-run",
+        GiisRequestStatus.Success => "s-ok",
+        GiisRequestStatus.PartialSuccess => "s-part",
+        GiisRequestStatus.Error => "s-err",
+        GiisRequestStatus.Stopped => "s-stop",
+        _ => "",
+    };
+
+    private static string ToneClass(GiisRequestStatus status) => status switch
+    {
+        GiisRequestStatus.New => "tone-new",
+        GiisRequestStatus.SentToProxy => "tone-sent",
+        GiisRequestStatus.Processing => "tone-run",
+        GiisRequestStatus.Success => "tone-ok",
+        GiisRequestStatus.PartialSuccess => "tone-part",
+        GiisRequestStatus.Error => "tone-err",
+        GiisRequestStatus.Stopped => "tone-stop",
         _ => "",
     };
 
