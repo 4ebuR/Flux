@@ -1,27 +1,31 @@
 @page "/"
 @rendermode InteractiveServer
 @implements IDisposable
+@using Flux.Domain
 @inject GiisReadInquiry Inquiry
 @inject IJSRuntime Js
 
 <div class="top">
     <strong>Интеграция с ГИИС ДМДК</strong>
-    <span>Запрос SendGetBatch. В CADAS ничего не пишется.</span>
+    <span>Очередь запросов. В CADAS ничего не пишется.</span>
 </div>
 
 <div class="page">
     <div class="page-head">
         <div>
             <h1>Очередь запросов</h1>
-            <p class="hint">Чтение партии. Отправку и Check выполняет служба WorkerHost.</p>
+            <p class="hint">Чтение партий и задачи. Отправку и Check выполняет служба WorkerHost.</p>
         </div>
-        <button type="button" class="btn ghost" @onclick="ReloadAsync">
+        <div class="page-actions">
+            <button type="button" class="btn" @onclick="ToggleForm">Создать запрос</button>
+            <button type="button" class="btn ghost" @onclick="ReloadAsync">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
                 <path d="M13.6 2.8v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             Обновить
-        </button>
+            </button>
+        </div>
     </div>
 
     <div class="counters">
@@ -38,19 +42,41 @@
         }
     </div>
 
-    <div class="card">
-        <div class="fields">
-            <label class="field key">
-                Ключ
-                <select @bind="keyName">
-                    <option value="uin">УИН/ИНП партии</option>
-                    <option value="setId">ИНП партии комплектации</option>
-                </select>
-            </label>
-            <label class="field grow">
-                Значение
-                <input @bind="keyValue" />
-            </label>
+    @if (showForm)
+    {
+        <div class="card">
+            <div class="fields">
+                <label class="field method">
+                    Метод
+                    <select @bind="methodName" @bind:after="OnMethodChanged">
+                        <option value="@GiisMethodPair.SendGetBatch">SendGetBatch</option>
+                        <option value="@GiisMethodPair.SendGetBatchHierarchy">SendGetBatchHierarchy</option>
+                    </select>
+                </label>
+                @if (methodName == GiisMethodPair.SendGetBatch)
+                {
+                    <label class="field key">
+                        Ключ
+                        <select @bind="keyName">
+                            <option value="uin">УИН/ИНП партии</option>
+                            <option value="setId">ИНП партии комплектации</option>
+                        </select>
+                    </label>
+                }
+                else
+                {
+                    <label class="field key">
+                        Направление
+                        <select @bind="relation">
+                            <option value="child">Дочерние</option>
+                            <option value="parent">Родитель</option>
+                        </select>
+                    </label>
+                }
+                <label class="field grow">
+                    @(methodName == GiisMethodPair.SendGetBatchHierarchy ? "ИНП партии" : "Значение")
+                    <input @bind="keyValue" />
+                </label>
             <label class="field narrow">
                 Номер страницы
                 <input @bind="pageText" />
@@ -58,11 +84,6 @@
             <label class="field narrow">
                 Размер страницы
                 <input @bind="sizeText" placeholder="не обязательно" />
-            </label>
-            <div class="split"></div>
-            <label class="field search">
-                Поиск
-                <input @bind="searchText" @bind:event="oninput" placeholder="REQ, ИНП или messageId" />
             </label>
         </div>
         <div class="actions">
@@ -73,6 +94,14 @@
         {
             <div class="error">@formError</div>
         }
+        </div>
+    }
+
+    <div class="card">
+        <label class="field search">
+            Поиск
+            <input @bind="searchText" @bind:event="oninput" placeholder="REQ, ИНП или messageId" />
+        </label>
     </div>
 
     <div class="card table-card">
@@ -80,6 +109,7 @@
             <thead>
                 <tr>
                     <th>Номер</th>
+                    <th>Метод</th>
                     <th>Где</th>
                     <th>Статус</th>
                     <th>ГИИС</th>
@@ -99,6 +129,7 @@
                             <button type="button" class="link" @onclick="() => Open(row)" @onclick:stopPropagation="true">REQ-@row.SeqId</button>
                             <span class="stack"><span class="muted">@ShortMessage(row.MessageId)</span></span>
                         </td>
+                        <td>@row.MethodName</td>
                         <td>@row.Place</td>
                         <td><span class="badge @StatusClass(row.Status)">@StatusText(row.Status)</span></td>
                         <td>@row.GiisStatus</td>
@@ -159,7 +190,7 @@
                         </div>
                     }
                     <div class="facts">
-                        <div><span>Метод ГИИС</span><span>SendGetBatch</span></div>
+                        <div><span>Метод ГИИС</span><span>@opened.MethodName</span></div>
                         <div><span>Статус</span><span><span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span></span></div>
                         <div><span>Статус ГИИС</span><span>@opened.GiisStatus</span></div>
                         <div><span>Тип ключа</span><span>@opened.KeyName</span></div>
@@ -228,20 +259,38 @@
                 else
                 {
                     <div class="xml-bar">
-                        <button type="button" class="btn ghost" @onclick="CopyXml">
-                            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                                <rect x="6" y="6" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-                                <path d="M10 6V3.5A1.5 1.5 0 0 0 8.5 2h-5A1.5 1.5 0 0 0 2 3.5v5A1.5 1.5 0 0 0 3.5 10H6" fill="none" stroke="currentColor" stroke-width="1.5" />
-                            </svg>
-                            Скопировать XML
-                        </button>
+                        <label class="field xml-search">
+                            Поиск в XML
+                            <input @bind="xmlSearch" @bind:event="oninput" placeholder="ИНП или номер пакета" />
+                        </label>
+                        <div class="xml-actions">
+                            @if (!string.IsNullOrWhiteSpace(xmlSearch))
+                            {
+                                <span class="muted">@(XmlMatchCount(opened.CheckResponseXml) == 0 ? "не найдено" : XmlMatchCount(opened.CheckResponseXml).ToString())</span>
+                            }
+                            <button type="button" class="btn ghost" @onclick="SaveXml">
+                                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                                    <path d="M8 2.5v7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                                    <path d="M5.2 7.2L8 10l2.8-2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                    <path d="M3 12.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                                </svg>
+                                Сохранить
+                            </button>
+                            <button type="button" class="btn ghost" @onclick="CopyXml">
+                                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                                    <rect x="6" y="6" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                                    <path d="M10 6V3.5A1.5 1.5 0 0 0 8.5 2h-5A1.5 1.5 0 0 0 2 3.5v5A1.5 1.5 0 0 0 3.5 10H6" fill="none" stroke="currentColor" stroke-width="1.5" />
+                                </svg>
+                                Скопировать XML
+                            </button>
+                        </div>
                     </div>
-                    <pre>@FormatXml(opened.CheckResponseXml)</pre>
+                    <pre>@HighlightedXml(opened.CheckResponseXml)</pre>
                 }
             </div>
             <div class="drawer-foot">
                 <button type="button" class="btn ghost" @onclick="Close">Закрыть</button>
-                @if (opened.KeyName is "UIN_INP" or "setID")
+                @if (opened.MethodName is GiisMethodPair.SendGetBatch or GiisMethodPair.SendGetBatchHierarchy)
                 {
                     <button type="button" class="btn" @onclick="RepeatAsync" disabled="@busy">
                         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -272,7 +321,10 @@
         GiisRequestStatus.Stopped,
     ];
 
+    private bool showForm;
+    private string methodName = GiisMethodPair.SendGetBatch;
     private string keyName = "uin";
+    private string relation = "child";
     private string keyValue = "";
     private string pageText = "1";
     private string sizeText = "";
@@ -286,6 +338,7 @@
     private GiisRequestRow? opened;
     private List<GiisRequestErrorRow> errors = [];
     private string tab = "overview";
+    private string xmlSearch = "";
     private PeriodicTimer? timer;
     private CancellationTokenSource? loop;
 
@@ -326,6 +379,26 @@
         }
     }
 
+    private void ToggleForm()
+    {
+        showForm = !showForm;
+        formError = null;
+    }
+
+    private void OnMethodChanged()
+    {
+        if (methodName == GiisMethodPair.SendGetBatch)
+        {
+            keyName = "uin";
+        }
+        else
+        {
+            relation = "child";
+        }
+
+        formError = null;
+    }
+
     private async Task SubmitAsync()
     {
         formError = null;
@@ -334,7 +407,8 @@
         {
             int? page = ParseOptional(pageText, "Номер страницы");
             int? size = ParseOptional(sizeText, "Размер страницы");
-            await Inquiry.SubmitAsync(keyName, keyValue, page, size);
+            var key = methodName == GiisMethodPair.SendGetBatch ? keyName : relation;
+            await Inquiry.SubmitAsync(methodName, key, keyValue, page, size);
             keyValue = "";
             await ReloadAsync();
         }
@@ -350,7 +424,9 @@
 
     private async Task ClearAsync()
     {
+        methodName = GiisMethodPair.SendGetBatch;
         keyName = "uin";
+        relation = "child";
         keyValue = "";
         pageText = "1";
         sizeText = "";
@@ -370,6 +446,7 @@
         highlightId = row.Id;
         opened = row;
         tab = "overview";
+        xmlSearch = "";
         await LoadErrorsAsync();
     }
 
@@ -377,6 +454,7 @@
     {
         opened = null;
         errors = [];
+        xmlSearch = "";
     }
 
     private async Task LoadErrorsAsync()
@@ -402,6 +480,8 @@
         {
             "UIN_INP" => "uin",
             "setID" => "setId",
+            "child" => "child",
+            "parent" => "parent",
             _ => null,
         };
         if (key is null)
@@ -413,7 +493,7 @@
         busy = true;
         try
         {
-            await Inquiry.SubmitAsync(key, opened.SourceDocument, page: 1, size: null);
+            await Inquiry.SubmitAsync(opened.MethodName, key, opened.SourceDocument, page: 1, size: null);
             await ReloadAsync();
             Close();
         }
@@ -433,6 +513,19 @@
         {
             await Js.InvokeVoidAsync("fluxCopy", FormatXml(xml));
         }
+    }
+
+    private async Task SaveXml()
+    {
+        if (opened?.CheckResponseXml is not { Length: > 0 } xml)
+        {
+            return;
+        }
+
+        var name = opened.MessageId is { } id
+            ? id.ToString("D") + ".xml"
+            : "REQ-" + opened.SeqId + ".xml";
+        await Js.InvokeVoidAsync("fluxDownload", name, FormatXml(xml));
     }
 
     private int Count(GiisRequestStatus status) => counts.GetValueOrDefault(status);
@@ -475,6 +568,62 @@
 
         var text = id.ToString("D");
         return text.Length <= 13 ? text : text[..8] + "…" + text[^4..];
+    }
+
+    private MarkupString HighlightedXml(string? xml)
+    {
+        var formatted = FormatXml(xml);
+        var query = xmlSearch.Trim();
+        if (query.Length == 0)
+        {
+            return new MarkupString(System.Net.WebUtility.HtmlEncode(formatted));
+        }
+
+        var sb = new System.Text.StringBuilder();
+        var index = 0;
+        while (index < formatted.Length)
+        {
+            var found = formatted.IndexOf(query, index, StringComparison.OrdinalIgnoreCase);
+            if (found < 0)
+            {
+                sb.Append(System.Net.WebUtility.HtmlEncode(formatted[index..]));
+                break;
+            }
+
+            sb.Append(System.Net.WebUtility.HtmlEncode(formatted[index..found]));
+            sb.Append("<mark>");
+            sb.Append(System.Net.WebUtility.HtmlEncode(formatted.Substring(found, query.Length)));
+            sb.Append("</mark>");
+            index = found + query.Length;
+        }
+
+        return new MarkupString(sb.ToString());
+    }
+
+    private int XmlMatchCount(string? xml)
+    {
+        var query = xmlSearch.Trim();
+        if (query.Length == 0 || string.IsNullOrWhiteSpace(xml))
+        {
+            return 0;
+        }
+
+        var formatted = FormatXml(xml);
+        var count = 0;
+        var index = 0;
+        while (index < formatted.Length)
+        {
+            var found = formatted.IndexOf(query, index, StringComparison.OrdinalIgnoreCase);
+            if (found < 0)
+            {
+                break;
+            }
+
+            count++;
+            index = found + query.Length;
+        }
+
+        return count;
     }
 
     private static string FormatXml(string? xml)

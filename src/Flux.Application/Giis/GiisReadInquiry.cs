@@ -22,17 +22,28 @@ public sealed class GiisReadInquiry(
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    /// <summary>Ставит один запрос в очередь Sender.</summary>
+    /// <summary>Ставит один запрос чтения в очередь Sender.</summary>
     public async Task SubmitAsync(
+        string methodName,
         string keyName,
         string keyValue,
         int? page,
         int? size,
         CancellationToken cancellationToken = default)
     {
-        if (keyName is not ("uin" or "setId"))
+        if (methodName == GiisMethodPair.SendGetBatch && keyName is not ("uin" or "setId"))
         {
             throw new InvalidOperationException("Ключ SendGetBatch: uin или setId.");
+        }
+
+        if (methodName == GiisMethodPair.SendGetBatchHierarchy && keyName is not ("child" or "parent"))
+        {
+            throw new InvalidOperationException("SendGetBatchHierarchy: направление child или parent.");
+        }
+
+        if (methodName is not (GiisMethodPair.SendGetBatch or GiisMethodPair.SendGetBatchHierarchy))
+        {
+            throw new InvalidOperationException("С экрана можно создать только SendGetBatch и SendGetBatchHierarchy.");
         }
 
         var value = keyValue.Trim();
@@ -46,7 +57,16 @@ public sealed class GiisReadInquiry(
             throw new InvalidOperationException("Значение ключа длиннее 120 символов.");
         }
 
-        var payload = new Dictionary<string, object?> { [keyName] = value };
+        var payload = new Dictionary<string, object?>();
+        if (methodName == GiisMethodPair.SendGetBatchHierarchy)
+        {
+            payload["uin"] = value;
+            payload["relation"] = keyName;
+        }
+        else
+        {
+            payload[keyName] = value;
+        }
         if (page is not null)
         {
             payload["page"] = page;
@@ -82,7 +102,7 @@ public sealed class GiisReadInquiry(
                 Id = stepId,
                 BusinessGoalId = goalId,
                 WaveNumber = 0,
-                MethodName = GiisMethodPair.SendGetBatch,
+                MethodName = methodName,
                 PlannedParamsJson = planned,
                 GiisRequestId = requestGuid,
                 Status = PlanStepStatus.Dispatched,
@@ -94,10 +114,10 @@ public sealed class GiisReadInquiry(
             new GiisRequest
             {
                 Id = requestGuid,
-                MethodName = GiisMethodPair.SendGetBatch,
+                MethodName = methodName,
                 SourceDocument = value,
                 RequestId = keyName + ":" + submission,
-                IdempotencyKey = $"{GoalTypes.GiisQuery}|{value}|{GiisMethodPair.SendGetBatch}|{submission}",
+                IdempotencyKey = $"{GoalTypes.GiisQuery}|{value}|{methodName}|{submission}",
                 Status = GiisRequestStatus.New,
                 IsMutating = false,
                 PlanStepId = stepId,
@@ -108,18 +128,18 @@ public sealed class GiisReadInquiry(
         await uow.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Очередь и архив SendGetBatch, новые сверху, и счётчики по всем статусам.</summary>
+    /// <summary>Очередь и архив всех методов, новые сверху, и счётчики по всем статусам.</summary>
     public async Task<GiisQueueScreen> LoadAsync(
         int take,
         GiisRequestStatus? status,
         string? search,
         CancellationToken cancellationToken = default)
     {
-        var counts = await requests.CountByMethodAsync(GiisMethodPair.SendGetBatch, cancellationToken);
+        var counts = await requests.CountByMethodAsync(null, cancellationToken);
         var live = await requests.ListRecentByMethodAsync(
-            GiisMethodPair.SendGetBatch, take, status, search, cancellationToken);
+            null, take, status, search, cancellationToken);
         var archived = await requests.ListRecentArchiveByMethodAsync(
-            GiisMethodPair.SendGetBatch, take, status, search, cancellationToken);
+            null, take, status, search, cancellationToken);
         var rows = live.Select(ToRow)
             .Concat(archived.Select(ToArchiveRow))
             .OrderByDescending(x => x.UpdatedAt)
@@ -132,6 +152,7 @@ public sealed class GiisReadInquiry(
         x.Id,
         x.SeqId,
         "Очередь",
+        x.MethodName,
         x.Status,
         x.GiisStatus,
         x.MessageId,
@@ -150,6 +171,7 @@ public sealed class GiisReadInquiry(
         x.Id,
         x.SeqId,
         "Архив",
+        x.MethodName,
         x.Status,
         x.GiisStatus,
         x.MessageId,
@@ -174,6 +196,16 @@ public sealed class GiisReadInquiry(
         if (requestId.StartsWith("setId:", StringComparison.Ordinal))
         {
             return "setID";
+        }
+
+        if (requestId.StartsWith("child:", StringComparison.Ordinal))
+        {
+            return "child";
+        }
+
+        if (requestId.StartsWith("parent:", StringComparison.Ordinal))
+        {
+            return "parent";
         }
 
         return "—";
@@ -228,6 +260,7 @@ public sealed record GiisRequestRow(
     Guid Id,
     long SeqId,
     string Place,
+    string MethodName,
     GiisRequestStatus Status,
     string? GiisStatus,
     Guid? MessageId,

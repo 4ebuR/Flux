@@ -119,6 +119,14 @@ Planner **не** перечитывает состав лота из CADAS на 
 
 В XML это `UIN_INP`, `setID`, `protocolCertGemID`, `specificationID`.
 
+`SendGetBatchHierarchy` читает иерархию одной партии, не комплектации. `relation` — `child` или `parent`. `page` и `size` необязательны:
+
+```json
+{ "uin": "INP_ПАРТИИ", "relation": "child", "page": 1, "size": 100 }
+```
+
+В XML: `UIN_INP`, затем `<type><child/></type>` или `<type><parent/></type>`, затем `page` и `size`, если они заданы.
+
 Волна SendBatch (только то, что в этой пачке, не весь лот):
 
 ```json

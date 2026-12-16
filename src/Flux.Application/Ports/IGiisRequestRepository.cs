@@ -33,7 +33,7 @@ public interface IGiisRequestRepository
 
     /// <summary>Последние запросы метода, новые сверху. Для экрана, не для Sender.</summary>
     Task<IReadOnlyList<GiisRequest>> ListRecentByMethodAsync(
-        string methodName,
+        string? methodName,
         int take,
         GiisRequestStatus? status = null,
         string? search = null,
@@ -41,7 +41,7 @@ public interface IGiisRequestRepository
 
     /// <summary>Последние архивные запросы метода, новые сверху.</summary>
     Task<IReadOnlyList<GiisRequestArchive>> ListRecentArchiveByMethodAsync(
-        string methodName,
+        string? methodName,
         int take,
         GiisRequestStatus? status = null,
         string? search = null,
@@ -49,7 +49,7 @@ public interface IGiisRequestRepository
 
     /// <summary>Сколько запросов метода в очереди и архиве по каждому статусу.</summary>
     Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(
-        string methodName,
+        string? methodName,
         CancellationToken cancellationToken = default);
 
     /// <summary>Добавляет сбой. Номер попытки назначается здесь.</summary>

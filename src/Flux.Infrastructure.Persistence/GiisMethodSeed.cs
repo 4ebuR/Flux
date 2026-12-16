@@ -48,6 +48,22 @@ internal static class GiisMethodSeed
                 MaxObjects = null,
                 MaxXmlSize = null,
                 ConstraintsJson = """{"source":"documented"}""",
+            },
+            new GiisMethod
+            {
+                MethodName = "SendGetBatchHierarchy",
+                IsMutating = false,
+                MaxObjects = null,
+                MaxXmlSize = null,
+                ConstraintsJson = """{"source":"documented","keys":["UIN_INP"],"relation":["child","parent"]}""",
+            },
+            new GiisMethod
+            {
+                MethodName = "CheckGetBatchHierarchy",
+                IsMutating = false,
+                MaxObjects = null,
+                MaxXmlSize = null,
+                ConstraintsJson = """{"source":"documented"}""",
             });
     }
 }

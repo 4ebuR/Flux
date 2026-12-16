@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddSingleton<IGiisPayloadBuilder>(_ => new CompositeGiisPayloadBuilder(
         [
             new SendGetBatchPayloadBuilder(),
+            new SendGetBatchHierarchyPayloadBuilder(),
             new SendBatchPayloadBuilder(),
         ]));
         return services;

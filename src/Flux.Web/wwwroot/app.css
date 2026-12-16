@@ -353,9 +353,15 @@ button.tab.active {
 
 .xml-bar {
   display: flex;
-  justify-content: flex-end;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
   margin: 12px 0;
 }
+
+.xml-search { flex: 1 1 240px; max-width: 360px; }
+.xml-actions { display: flex; align-items: center; gap: 8px; }
+pre mark { background: #ffe08a; color: inherit; }
 
 pre {
   margin: 0;

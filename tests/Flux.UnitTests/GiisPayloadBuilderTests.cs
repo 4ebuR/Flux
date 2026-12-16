@@ -50,6 +50,24 @@ public class GiisPayloadBuilderTests
     }
 
     [Fact]
+    public void SendGetBatchHierarchy_BuildsChildAndOptionalPage()
+    {
+        var xml = new SendGetBatchHierarchyPayloadBuilder().BuildRequestXml(
+            GiisMethodPair.SendGetBatchHierarchy,
+            """{"uin":"INP-1","relation":"child","page":1,"size":50}""");
+        Assert.Equal("<UIN_INP>INP-1</UIN_INP><type><child/></type><page>1</page><size>50</size>", xml);
+    }
+
+    [Fact]
+    public void SendGetBatchHierarchy_ParentOmitsEmptyPage()
+    {
+        var xml = new SendGetBatchHierarchyPayloadBuilder().BuildRequestXml(
+            GiisMethodPair.SendGetBatchHierarchy,
+            """{"uin":"INP-1","relation":"parent"}""");
+        Assert.Equal("<UIN_INP>INP-1</UIN_INP><type><parent/></type>", xml);
+    }
+
+    [Fact]
     public void SendGetBatch_TwoKeys_Throws()
     {
         Assert.Throws<InvalidOperationException>(() =>

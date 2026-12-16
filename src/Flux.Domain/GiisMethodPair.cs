@@ -11,6 +11,12 @@ public static class GiisMethodPair
     /// <summary>Имя Check-метода пары SendGetBatch.</summary>
     public const string CheckGetBatch = "CheckGetBatch";
 
+    /// <summary>Имя Send-метода иерархии партии.</summary>
+    public const string SendGetBatchHierarchy = "SendGetBatchHierarchy";
+
+    /// <summary>Имя Check-метода пары SendGetBatchHierarchy.</summary>
+    public const string CheckGetBatchHierarchy = "CheckGetBatchHierarchy";
+
     /// <summary>Имя Send-метода записи партий.</summary>
     public const string SendBatch = "SendBatch";
 
@@ -26,6 +32,7 @@ public static class GiisMethodPair
         sendMethodName switch
         {
             SendGetBatch => CheckGetBatch,
+            SendGetBatchHierarchy => CheckGetBatchHierarchy,
             SendBatch => CheckBatch,
             _ => throw new ArgumentOutOfRangeException(
                 nameof(sendMethodName),
