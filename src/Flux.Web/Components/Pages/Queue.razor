@@ -102,15 +102,45 @@
         <div class="fields">
             <label class="field search">
                 Поиск
-                <input @bind="searchText" @bind:event="oninput" @bind:after="ReloadAsync" placeholder="REQ или messageId" />
+                <input @bind="searchText" placeholder="REQ или messageId" />
             </label>
-            <label class="field key">
+            <div class="field key">
                 Ключ
-                <input value="@keyFragment" @oninput="OnKeyFragmentInput" placeholder="ИНП или идентификатор задачи" />
-            </label>
+                <div class="key-picker">
+                    <button type="button" class="key-picker-btn" @onclick="ToggleKeyMenu">@KeyButtonText</button>
+                    @if (keyMenu)
+                    {
+                        <div class="key-backdrop" @onclick="CloseKeyMenu"></div>
+                        <div class="key-menu">
+                            <input value="@keyFragment" @oninput="OnKeyFragmentInput" placeholder="ИНП или идентификатор задачи" />
+                            <div class="key-checks">
+                                @foreach (var key in VisibleKeys)
+                                {
+                                    <label>
+                                        <input type="checkbox" checked="@selectedKeys.Contains(key)" @onchange="e => ToggleKey(key, e)" />
+                                        <span>@key</span>
+                                    </label>
+                                }
+                                @if (string.IsNullOrWhiteSpace(keyFragment) && selectedKeys.Count == 0)
+                                {
+                                    <span class="muted">Введите фрагмент ключа</span>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(keyFragment) && foundKeys.Count == 0)
+                                {
+                                    <span class="muted">Ничего не найдено</span>
+                                }
+                                else if (foundKeys.Count == 20)
+                                {
+                                    <span class="muted">Показаны первые 20 совпадений. Уточните фрагмент.</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
             <label class="field filter">
                 Метод
-                <select @bind="filterMethod" @bind:after="ReloadAsync">
+                <select @bind="filterMethod">
                     <option value="">Все</option>
                     <option value="@GiisMethodPair.SendGetBatch">SendGetBatch</option>
                     <option value="@GiisMethodPair.SendGetBatchHierarchy">SendGetBatchHierarchy</option>
@@ -119,7 +149,7 @@
             </label>
             <label class="field filter">
                 Где
-                <select @bind="filterPlace" @bind:after="ReloadAsync">
+                <select @bind="filterPlace">
                     <option value="">Все</option>
                     <option value="queue">Очередь</option>
                     <option value="archive">Архив</option>
@@ -127,7 +157,7 @@
             </label>
             <label class="field filter">
                 Тип ключа
-                <select @bind="filterKeyType" @bind:after="ReloadAsync">
+                <select @bind="filterKeyType">
                     <option value="">Все</option>
                     <option value="UIN_INP">UIN_INP</option>
                     <option value="setID">setID</option>
@@ -137,28 +167,24 @@
             </label>
             <label class="field narrow">
                 Создан с
-                <input type="date" value="@DateValue(createdFrom)" @onchange="OnCreatedFrom" />
+                <input type="date" @bind="createdFrom" @bind:format="yyyy-MM-dd" />
             </label>
             <label class="field narrow">
                 Создан по
-                <input type="date" value="@DateValue(createdTo)" @onchange="OnCreatedTo" />
+                <input type="date" @bind="createdTo" @bind:format="yyyy-MM-dd" />
             </label>
         </div>
-        @if (VisibleKeys.Count > 0)
+        <div class="actions">
+            <button type="button" class="btn" @onclick="ApplyFilters" disabled="@busy">Применить</button>
+            <button type="button" class="btn ghost" @onclick="ResetFilters" disabled="@busy">Сбросить</button>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(filterError))
         {
-            <div class="key-checks">
-                @foreach (var key in VisibleKeys)
-                {
-                    <label>
-                        <input type="checkbox" checked="@selectedKeys.Contains(key)" @onchange="e => ToggleKey(key, e)" />
-                        <span>@key</span>
-                    </label>
-                }
-                @if (foundKeys.Count == 20)
-                {
-                    <span class="muted">Показаны первые 20 совпадений. Уточните фрагмент.</span>
-                }
-            </div>
+            <div class="error">@filterError</div>
+        }
+        else if (rows.Count == 0)
+        {
+            <div class="hint">Ничего не найдено.</div>
         }
     </div>
 
@@ -190,11 +216,9 @@
                             </span>
                             @if (row.MessageId is { } rowMessageId)
                             {
-                                <span class="stack">
-                                    <span class="copy-line">
-                                        <span class="muted">@ShortMessage(rowMessageId)</span>
-                                        <CopyButton Text="@rowMessageId.ToString("D")" />
-                                    </span>
+                                <span class="copy-line message-id">
+                                    <span class="muted">@ShortMessage(rowMessageId)</span>
+                                    <CopyButton Text="@rowMessageId.ToString("D")" />
                                 </span>
                             }
                         </td>
@@ -253,7 +277,7 @@
                 <button type="button" class="tab @(tab == "history" ? "active" : null)" @onclick='() => ShowTab("history")'>История попыток</button>
                 <button type="button" class="tab @(tab == "xml" ? "active" : null)" @onclick='() => ShowTab("xml")'>XML</button>
             </div>
-            <div class="drawer-body">
+            <div class="drawer-body @(tab == "xml" ? "xml-pane" : null)">
                 @if (tab == "overview")
                 {
                     @if (HasCurrentError(opened))
@@ -406,6 +430,7 @@
     private string pageText = "1";
     private string sizeText = "";
     private string searchText = "";
+    private bool keyMenu;
     private string keyFragment = "";
     private readonly List<string> selectedKeys = [];
     private List<string> foundKeys = [];
@@ -415,6 +440,15 @@
     private string filterKeyType = "";
     private DateTime? createdFrom;
     private DateTime? createdTo;
+    private string appliedSearch = "";
+    private string[] appliedKeys = [];
+    private string appliedMethod = "";
+    private string appliedPlace = "";
+    private string appliedKeyType = "";
+    private DateTime? appliedFrom;
+    private DateTime? appliedTo;
+    private string? filterError;
+    private readonly SemaphoreSlim dbGate = new(1, 1);
     private string? formError;
     private bool busy;
     private GiisRequestStatus? statusFilter;
@@ -434,6 +468,9 @@
 
     private List<string> VisibleKeys =>
         selectedKeys.Concat(foundKeys).Distinct(StringComparer.Ordinal).ToList();
+
+    private string KeyButtonText =>
+        selectedKeys.Count == 0 ? "Все" : string.Join(", ", selectedKeys);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -463,8 +500,25 @@
         {
             while (timer is not null && await timer.WaitForNextTickAsync(cancellationToken))
             {
-                await ReloadAsync();
-                await InvokeAsync(StateHasChanged);
+                if (!await dbGate.WaitAsync(0, cancellationToken))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await LoadCore();
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    filterError = ex.Message;
+                    await InvokeAsync(StateHasChanged);
+                }
+                finally
+                {
+                    dbGate.Release();
+                }
             }
         }
         catch (OperationCanceledException)
@@ -474,9 +528,30 @@
 
     private async Task ReloadAsync()
     {
+        busy = true;
+        filterError = null;
+        await dbGate.WaitAsync();
+        try
+        {
+            await LoadCore();
+        }
+        catch (Exception ex)
+        {
+            filterError = ex.Message;
+        }
+        finally
+        {
+            dbGate.Release();
+            busy = false;
+        }
+    }
+
+    private async Task LoadCore()
+    {
         var screen = await Inquiry.LoadAsync(CurrentFilter());
         counts = screen.Counts.ToDictionary(x => x.Key, x => x.Value);
         rows = screen.Rows.ToList();
+        filterError = null;
         if (opened is not null)
         {
             opened = rows.FirstOrDefault(x => x.Id == opened.Id) ?? opened;
@@ -641,14 +716,69 @@
         revealXml = tab == "xml" && !string.IsNullOrWhiteSpace(xmlSearch);
     }
 
+    private void ToggleKeyMenu() => keyMenu = !keyMenu;
+
+    private void CloseKeyMenu() => keyMenu = false;
+
+    private async Task ApplyFilters()
+    {
+        appliedSearch = searchText;
+        appliedKeys = selectedKeys.ToArray();
+        appliedMethod = filterMethod;
+        appliedPlace = filterPlace;
+        appliedKeyType = filterKeyType;
+        appliedFrom = createdFrom;
+        appliedTo = createdTo;
+        keyMenu = false;
+        await ReloadAsync();
+    }
+
+    private async Task ResetFilters()
+    {
+        searchText = "";
+        keyFragment = "";
+        selectedKeys.Clear();
+        foundKeys = [];
+        keyMenu = false;
+        filterMethod = "";
+        filterPlace = "";
+        filterKeyType = "";
+        createdFrom = null;
+        createdTo = null;
+        appliedSearch = "";
+        appliedKeys = [];
+        appliedMethod = "";
+        appliedPlace = "";
+        appliedKeyType = "";
+        appliedFrom = null;
+        appliedTo = null;
+        await ReloadAsync();
+    }
+
     private async Task OnKeyFragmentInput(ChangeEventArgs change)
     {
         keyFragment = change.Value?.ToString() ?? "";
         var generation = ++keySearchGeneration;
-        IReadOnlyList<string> found = [];
-        if (!string.IsNullOrWhiteSpace(keyFragment))
+        if (string.IsNullOrWhiteSpace(keyFragment))
+        {
+            foundKeys = [];
+            return;
+        }
+
+        IReadOnlyList<string> found;
+        await dbGate.WaitAsync();
+        try
         {
             found = await Inquiry.FindKeysAsync(keyFragment.Trim());
+        }
+        catch (Exception ex)
+        {
+            filterError = ex.Message;
+            return;
+        }
+        finally
+        {
+            dbGate.Release();
         }
 
         if (generation != keySearchGeneration)
@@ -659,7 +789,7 @@
         foundKeys = found.ToList();
     }
 
-    private async Task ToggleKey(string key, ChangeEventArgs change)
+    private void ToggleKey(string key, ChangeEventArgs change)
     {
         var on = change.Value is bool value && value;
         if (on)
@@ -673,23 +803,21 @@
         {
             selectedKeys.RemoveAll(x => string.Equals(x, key, StringComparison.Ordinal));
         }
-
-        await ReloadAsync();
     }
 
     private GiisQueueFilter CurrentFilter() => new(
         PageSize,
         statusFilter,
-        searchText,
-        selectedKeys.ToArray(),
-        string.IsNullOrEmpty(filterMethod) ? null : filterMethod,
-        filterPlace switch
+        appliedSearch,
+        appliedKeys,
+        string.IsNullOrEmpty(appliedMethod) ? null : appliedMethod,
+        appliedPlace switch
         {
             "queue" => GiisQueuePlace.Queue,
             "archive" => GiisQueuePlace.Archive,
             _ => GiisQueuePlace.Any,
         },
-        filterKeyType switch
+        appliedKeyType switch
         {
             "UIN_INP" => "uin:",
             "setID" => "setId:",
@@ -697,40 +825,8 @@
             "parent" => "parent:",
             _ => null,
         },
-        StartOfLocalDay(createdFrom),
-        StartOfNextLocalDay(createdTo));
-
-    private async Task OnCreatedFrom(ChangeEventArgs change)
-    {
-        createdFrom = ParseDate(change.Value?.ToString());
-        await ReloadAsync();
-    }
-
-    private async Task OnCreatedTo(ChangeEventArgs change)
-    {
-        createdTo = ParseDate(change.Value?.ToString());
-        await ReloadAsync();
-    }
-
-    private static string DateValue(DateTime? value) =>
-        value is { } date ? date.ToString("yyyy-MM-dd") : "";
-
-    private static DateTime? ParseDate(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        return DateTime.TryParseExact(
-            text,
-            "yyyy-MM-dd",
-            System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None,
-            out var date)
-            ? date
-            : null;
-    }
+        StartOfLocalDay(appliedFrom),
+        StartOfNextLocalDay(appliedTo));
 
     private static DateTimeOffset? StartOfLocalDay(DateTime? value)
     {
@@ -937,5 +1033,6 @@
         loop?.Cancel();
         timer?.Dispose();
         loop?.Dispose();
+        dbGate.Dispose();
     }
 }
