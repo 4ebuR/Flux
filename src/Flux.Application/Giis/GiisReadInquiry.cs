@@ -8,7 +8,7 @@ using Flux.Domain.Enums;
 namespace Flux.Application.Giis;
 
 /// <summary>
-/// Разовый SendGetBatch с экрана. Пишет только FluxDb. CADAS и SOAP не вызывает.
+/// Чтение партий с экрана. Пишет только FluxDb. CADAS и SOAP не вызывает.
 /// </summary>
 public sealed class GiisReadInquiry(
     IBusinessGoalRepository goals,
@@ -128,25 +128,31 @@ public sealed class GiisReadInquiry(
         await uow.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Очередь и архив всех методов, новые сверху, и счётчики по всем статусам.</summary>
+    /// <summary>Очередь и архив по отбору экрана. Счётчики считаются по всем запросам.</summary>
     public async Task<GiisQueueScreen> LoadAsync(
-        int take,
-        GiisRequestStatus? status,
-        string? search,
+        GiisQueueFilter filter,
         CancellationToken cancellationToken = default)
     {
         var counts = await requests.CountByMethodAsync(null, cancellationToken);
-        var live = await requests.ListRecentByMethodAsync(
-            null, take, status, search, cancellationToken);
-        var archived = await requests.ListRecentArchiveByMethodAsync(
-            null, take, status, search, cancellationToken);
+        var live = filter.Place == GiisQueuePlace.Archive
+            ? []
+            : await requests.ListForScreenAsync(filter, cancellationToken);
+        var archived = filter.Place == GiisQueuePlace.Queue
+            ? []
+            : await requests.ListArchiveForScreenAsync(filter, cancellationToken);
         var rows = live.Select(ToRow)
             .Concat(archived.Select(ToArchiveRow))
             .OrderByDescending(x => x.UpdatedAt)
-            .Take(take)
+            .Take(filter.Take)
             .ToList();
         return new GiisQueueScreen(rows, counts);
     }
+
+    /// <summary>Ключи SourceDocument, в которых есть фрагмент.</summary>
+    public Task<IReadOnlyList<string>> FindKeysAsync(
+        string fragment,
+        CancellationToken cancellationToken = default) =>
+        requests.ListSourceDocumentsAsync(fragment, 20, cancellationToken);
 
     private static GiisRequestRow ToRow(GiisRequest x) => new(
         x.Id,

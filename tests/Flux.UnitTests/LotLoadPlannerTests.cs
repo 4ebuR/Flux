@@ -441,21 +441,21 @@ public class LotLoadPlannerTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(0);
 
-        public Task<IReadOnlyList<GiisRequest>> ListRecentByMethodAsync(
-            string? methodName,
-            int take,
-            GiisRequestStatus? status = null,
-            string? search = null,
+        public Task<IReadOnlyList<GiisRequest>> ListForScreenAsync(
+            GiisQueueFilter filter,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<GiisRequest>>([]);
 
-        public Task<IReadOnlyList<GiisRequestArchive>> ListRecentArchiveByMethodAsync(
-            string? methodName,
-            int take,
-            GiisRequestStatus? status = null,
-            string? search = null,
+        public Task<IReadOnlyList<GiisRequestArchive>> ListArchiveForScreenAsync(
+            GiisQueueFilter filter,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<GiisRequestArchive>>([]);
+
+        public Task<IReadOnlyList<string>> ListSourceDocumentsAsync(
+            string fragment,
+            int take,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
 
         public Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(
             string? methodName,

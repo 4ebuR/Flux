@@ -64,9 +64,11 @@ h2 { margin: 0; font-size: 20px; font-weight: 600; }
 }
 
 .field.key { flex: 0 0 280px; }
+.field.method { flex: 1 1 320px; max-width: 420px; }
 .field.narrow { flex: 0 0 148px; }
 .field.grow { flex: 1 1 180px; }
-.field.search { flex: 1 1 240px; }
+.field.search { flex: 1 1 220px; }
+.field.filter { flex: 0 0 180px; }
 
 input, select {
   width: 100%;
@@ -126,6 +128,33 @@ button.icon {
 }
 
 button.icon:hover { background: #f3f5f7; color: #1e2a3a; }
+button.icon.copy { width: 22px; height: 22px; }
+
+.copy-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+}
+
+.key-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.key-checks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #1e2a3a;
+  font-size: 14px;
+}
+
+.key-checks input { width: 16px; height: 16px; }
 
 button:focus-visible {
   outline: 2px solid #8ebaf2;
