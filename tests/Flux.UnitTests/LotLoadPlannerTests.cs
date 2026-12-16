@@ -442,7 +442,7 @@ public class LotLoadPlannerTests
             Task.FromResult(0);
 
         public Task<IReadOnlyList<GiisRequest>> ListRecentByMethodAsync(
-            string methodName,
+            string? methodName,
             int take,
             GiisRequestStatus? status = null,
             string? search = null,
@@ -450,7 +450,7 @@ public class LotLoadPlannerTests
             Task.FromResult<IReadOnlyList<GiisRequest>>([]);
 
         public Task<IReadOnlyList<GiisRequestArchive>> ListRecentArchiveByMethodAsync(
-            string methodName,
+            string? methodName,
             int take,
             GiisRequestStatus? status = null,
             string? search = null,
@@ -458,7 +458,7 @@ public class LotLoadPlannerTests
             Task.FromResult<IReadOnlyList<GiisRequestArchive>>([]);
 
         public Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(
-            string methodName,
+            string? methodName,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<GiisRequestStatus, int>>(new Dictionary<GiisRequestStatus, int>());
 

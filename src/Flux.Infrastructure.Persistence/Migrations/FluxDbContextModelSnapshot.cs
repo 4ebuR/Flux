@@ -210,6 +210,18 @@ namespace Flux.Infrastructure.Persistence.Migrations
                             MethodName = "CheckGetBatch",
                             ConstraintsJson = "{\"source\":\"documented\"}",
                             IsMutating = false
+                        },
+                        new
+                        {
+                            MethodName = "CheckGetBatchHierarchy",
+                            ConstraintsJson = "{\"source\":\"documented\"}",
+                            IsMutating = false
+                        },
+                        new
+                        {
+                            MethodName = "SendGetBatchHierarchy",
+                            ConstraintsJson = "{\"source\":\"documented\",\"keys\":[\"UIN_INP\"],\"relation\":[\"child\",\"parent\"]}",
+                            IsMutating = false
                         });
                 });
 

@@ -87,14 +87,18 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<GiisRequest>> ListRecentByMethodAsync(
-        string methodName,
+        string? methodName,
         int take,
         GiisRequestStatus? status = null,
         string? search = null,
         CancellationToken cancellationToken = default)
     {
         var (seq, messageId, text) = ParseSearch(search);
-        var query = db.GiisRequests.AsNoTracking().Where(x => x.MethodName == methodName);
+        var query = db.GiisRequests.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrEmpty(methodName))
+        {
+            query = query.Where(x => x.MethodName == methodName);
+        }
         if (status is not null)
         {
             query = query.Where(x => x.Status == status);
@@ -113,14 +117,18 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<GiisRequestArchive>> ListRecentArchiveByMethodAsync(
-        string methodName,
+        string? methodName,
         int take,
         GiisRequestStatus? status = null,
         string? search = null,
         CancellationToken cancellationToken = default)
     {
         var (seq, messageId, text) = ParseSearch(search);
-        var query = db.GiisRequestArchives.AsNoTracking().Where(x => x.MethodName == methodName);
+        var query = db.GiisRequestArchives.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrEmpty(methodName))
+        {
+            query = query.Where(x => x.MethodName == methodName);
+        }
         if (status is not null)
         {
             query = query.Where(x => x.Status == status);
@@ -139,16 +147,22 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
 
     /// <inheritdoc />
     public async Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(
-        string methodName,
+        string? methodName,
         CancellationToken cancellationToken = default)
     {
-        var live = await db.GiisRequests.AsNoTracking()
-            .Where(x => x.MethodName == methodName)
+        var liveQuery = db.GiisRequests.AsNoTracking().AsQueryable();
+        var archiveQuery = db.GiisRequestArchives.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrEmpty(methodName))
+        {
+            liveQuery = liveQuery.Where(x => x.MethodName == methodName);
+            archiveQuery = archiveQuery.Where(x => x.MethodName == methodName);
+        }
+
+        var live = await liveQuery
             .GroupBy(x => x.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
-        var archived = await db.GiisRequestArchives.AsNoTracking()
-            .Where(x => x.MethodName == methodName)
+        var archived = await archiveQuery
             .GroupBy(x => x.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
