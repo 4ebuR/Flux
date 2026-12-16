@@ -3,6 +3,7 @@
 @implements IDisposable
 @using Flux.Application.Ports
 @using Flux.Domain
+@using Flux.Domain.Entities
 @inject GiisReadInquiry Inquiry
 @inject IJSRuntime Js
 
@@ -50,11 +51,13 @@
                 <label class="field method">
                     Метод
                     <select @bind="methodName" @bind:after="OnMethodChanged">
-                        <option value="@GiisMethodPair.SendGetBatch">Получить данные по партии</option>
-                        <option value="@GiisMethodPair.SendGetBatchHierarchy">Получить данные по иерархии партии</option>
+                        @foreach (var item in ReadableMethods)
+                        {
+                            <option value="@item.MethodName">@item.MethodName</option>
+                        }
                     </select>
                 </label>
-                @if (methodName == GiisMethodPair.SendGetBatch)
+                @if (!HasRelation(methodName))
                 {
                     <label class="field key">
                         Ключ
@@ -69,13 +72,15 @@
                     <label class="field key">
                         Направление
                         <select @bind="relation">
-                            <option value="child">Дочерние</option>
-                            <option value="parent">Родитель</option>
+                            @foreach (var item in Relations(methodName))
+                            {
+                                <option value="@item">@RelationLabel(item)</option>
+                            }
                         </select>
                     </label>
                 }
                 <label class="field grow">
-                    @(methodName == GiisMethodPair.SendGetBatchHierarchy ? "ИНП партии" : "Значение")
+                    @(HasRelation(methodName) ? "ИНП партии" : "Значение")
                     <input @bind="keyValue" />
                 </label>
             <label class="field narrow">
@@ -104,47 +109,14 @@
                 Поиск
                 <input @bind="searchText" placeholder="REQ или messageId" />
             </label>
-            <div class="field key">
-                Ключ
-                <div class="key-picker">
-                    <button type="button" class="key-picker-btn" @onclick="ToggleKeyMenu">@KeyButtonText</button>
-                    @if (keyMenu)
-                    {
-                        <div class="key-backdrop" @onclick="CloseKeyMenu"></div>
-                        <div class="key-menu">
-                            <input value="@keyFragment" @oninput="OnKeyFragmentInput" placeholder="ИНП или идентификатор задачи" />
-                            <div class="key-checks">
-                                @foreach (var key in VisibleKeys)
-                                {
-                                    <label>
-                                        <input type="checkbox" checked="@selectedKeys.Contains(key)" @onchange="e => ToggleKey(key, e)" />
-                                        <span>@key</span>
-                                    </label>
-                                }
-                                @if (string.IsNullOrWhiteSpace(keyFragment) && selectedKeys.Count == 0)
-                                {
-                                    <span class="muted">Введите фрагмент ключа</span>
-                                }
-                                else if (!string.IsNullOrWhiteSpace(keyFragment) && foundKeys.Count == 0)
-                                {
-                                    <span class="muted">Ничего не найдено</span>
-                                }
-                                else if (foundKeys.Count == 20)
-                                {
-                                    <span class="muted">Показаны первые 20 совпадений. Уточните фрагмент.</span>
-                                }
-                            </div>
-                        </div>
-                    }
-                </div>
-            </div>
             <label class="field filter">
                 Метод
                 <select @bind="filterMethod">
                     <option value="">Все</option>
-                    <option value="@GiisMethodPair.SendGetBatch">SendGetBatch</option>
-                    <option value="@GiisMethodPair.SendGetBatchHierarchy">SendGetBatchHierarchy</option>
-                    <option value="@GiisMethodPair.SendBatch">SendBatch</option>
+                    @foreach (var item in SendMethods)
+                    {
+                        <option value="@item.MethodName">@item.MethodName</option>
+                    }
                 </select>
             </label>
             <label class="field filter">
@@ -430,18 +402,13 @@
     private string pageText = "1";
     private string sizeText = "";
     private string searchText = "";
-    private bool keyMenu;
-    private string keyFragment = "";
-    private readonly List<string> selectedKeys = [];
-    private List<string> foundKeys = [];
-    private int keySearchGeneration;
+    private List<GiisMethod> catalog = [];
     private string filterMethod = "";
     private string filterPlace = "";
     private string filterKeyType = "";
     private DateTime? createdFrom;
     private DateTime? createdTo;
     private string appliedSearch = "";
-    private string[] appliedKeys = [];
     private string appliedMethod = "";
     private string appliedPlace = "";
     private string appliedKeyType = "";
@@ -466,11 +433,12 @@
 
     private int Total => counts.Values.Sum();
 
-    private List<string> VisibleKeys =>
-        selectedKeys.Concat(foundKeys).Distinct(StringComparer.Ordinal).ToList();
+    private IEnumerable<GiisMethod> SendMethods =>
+        catalog.Where(x => x.MethodName.StartsWith("Send", StringComparison.Ordinal))
+            .OrderBy(x => x.MethodName, StringComparer.Ordinal);
 
-    private string KeyButtonText =>
-        selectedKeys.Count == 0 ? "Все" : string.Join(", ", selectedKeys);
+    private IEnumerable<GiisMethod> ReadableMethods =>
+        SendMethods.Where(x => !x.IsMutating);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -488,6 +456,13 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadCatalogAsync();
+        var readable = ReadableMethods.Select(x => x.MethodName).ToList();
+        if (readable.Count > 0 && !readable.Contains(methodName, StringComparer.Ordinal))
+        {
+            methodName = readable[0];
+        }
+
         await ReloadAsync();
         loop = new CancellationTokenSource();
         timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
@@ -523,6 +498,23 @@
         }
         catch (OperationCanceledException)
         {
+        }
+    }
+
+    private async Task LoadCatalogAsync()
+    {
+        await dbGate.WaitAsync();
+        try
+        {
+            catalog = (await Inquiry.ListCatalogAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            filterError = ex.Message;
+        }
+        finally
+        {
+            dbGate.Release();
         }
     }
 
@@ -567,13 +559,13 @@
 
     private void OnMethodChanged()
     {
-        if (methodName == GiisMethodPair.SendGetBatch)
+        if (HasRelation(methodName))
         {
-            keyName = "uin";
+            relation = Relations(methodName).FirstOrDefault() ?? "child";
         }
         else
         {
-            relation = "child";
+            keyName = "uin";
         }
 
         formError = null;
@@ -587,7 +579,7 @@
         {
             int? page = ParseOptional(pageText, "Номер страницы");
             int? size = ParseOptional(sizeText, "Размер страницы");
-            var key = methodName == GiisMethodPair.SendGetBatch ? keyName : relation;
+            var key = HasRelation(methodName) ? relation : keyName;
             await Inquiry.SubmitAsync(methodName, key, keyValue, page, size);
             keyValue = "";
             await ReloadAsync();
@@ -716,37 +708,26 @@
         revealXml = tab == "xml" && !string.IsNullOrWhiteSpace(xmlSearch);
     }
 
-    private void ToggleKeyMenu() => keyMenu = !keyMenu;
-
-    private void CloseKeyMenu() => keyMenu = false;
-
     private async Task ApplyFilters()
     {
         appliedSearch = searchText;
-        appliedKeys = selectedKeys.ToArray();
         appliedMethod = filterMethod;
         appliedPlace = filterPlace;
         appliedKeyType = filterKeyType;
         appliedFrom = createdFrom;
         appliedTo = createdTo;
-        keyMenu = false;
         await ReloadAsync();
     }
 
     private async Task ResetFilters()
     {
         searchText = "";
-        keyFragment = "";
-        selectedKeys.Clear();
-        foundKeys = [];
-        keyMenu = false;
         filterMethod = "";
         filterPlace = "";
         filterKeyType = "";
         createdFrom = null;
         createdTo = null;
         appliedSearch = "";
-        appliedKeys = [];
         appliedMethod = "";
         appliedPlace = "";
         appliedKeyType = "";
@@ -755,61 +736,49 @@
         await ReloadAsync();
     }
 
-    private async Task OnKeyFragmentInput(ChangeEventArgs change)
+    private bool HasRelation(string name) => Relations(name).Count > 0;
+
+    private IReadOnlyList<string> Relations(string name)
     {
-        keyFragment = change.Value?.ToString() ?? "";
-        var generation = ++keySearchGeneration;
-        if (string.IsNullOrWhiteSpace(keyFragment))
+        var row = catalog.FirstOrDefault(x => x.MethodName == name);
+        if (row is null || string.IsNullOrWhiteSpace(row.ConstraintsJson))
         {
-            foundKeys = [];
-            return;
+            return [];
         }
 
-        IReadOnlyList<string> found;
-        await dbGate.WaitAsync();
         try
         {
-            found = await Inquiry.FindKeysAsync(keyFragment.Trim());
-        }
-        catch (Exception ex)
-        {
-            filterError = ex.Message;
-            return;
-        }
-        finally
-        {
-            dbGate.Release();
-        }
-
-        if (generation != keySearchGeneration)
-        {
-            return;
-        }
-
-        foundKeys = found.ToList();
-    }
-
-    private void ToggleKey(string key, ChangeEventArgs change)
-    {
-        var on = change.Value is bool value && value;
-        if (on)
-        {
-            if (!selectedKeys.Contains(key, StringComparer.Ordinal))
+            using var doc = System.Text.Json.JsonDocument.Parse(row.ConstraintsJson);
+            if (!doc.RootElement.TryGetProperty("relation", out var relation)
+                || relation.ValueKind != System.Text.Json.JsonValueKind.Array)
             {
-                selectedKeys.Add(key);
+                return [];
             }
+
+            return relation.EnumerateArray()
+                .Select(x => x.GetString())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x!)
+                .ToList();
         }
-        else
+        catch (System.Text.Json.JsonException)
         {
-            selectedKeys.RemoveAll(x => string.Equals(x, key, StringComparison.Ordinal));
+            return [];
         }
     }
+
+    private static string RelationLabel(string relation) => relation switch
+    {
+        "child" => "Дочерние",
+        "parent" => "Родитель",
+        _ => relation,
+    };
 
     private GiisQueueFilter CurrentFilter() => new(
         PageSize,
         statusFilter,
         appliedSearch,
-        appliedKeys,
+        [],
         string.IsNullOrEmpty(appliedMethod) ? null : appliedMethod,
         appliedPlace switch
         {

@@ -64,8 +64,8 @@ h2 { margin: 0; font-size: 20px; font-weight: 600; }
   color: #5c6b7a;
 }
 
-.field.key { flex: 0 0 280px; }
-.field.method { flex: 1 1 320px; max-width: 420px; }
+.field.key { flex: 0 0 340px; min-width: 340px; }
+.field.method { flex: 0 0 420px; min-width: 420px; max-width: none; }
 .field.narrow { flex: 0 0 148px; }
 .field.grow { flex: 1 1 180px; }
 .field.search { flex: 1 1 220px; }
@@ -83,8 +83,8 @@ input, select {
 }
 
 select {
-  padding: 0;
-  text-indent: 12px;
+  padding: 0 8px;
+  text-indent: 0;
 }
 
 .split {
@@ -143,62 +143,6 @@ button.icon.copy { width: 22px; height: 22px; }
   max-width: 100%;
 }
 
-.key-picker { position: relative; z-index: 26; }
-
-button.key-picker-btn {
-  width: 100%;
-  height: 36px;
-  margin: 0;
-  padding: 0 12px;
-  border: 1px solid #d5dbe3;
-  border-radius: 6px;
-  background: #fff;
-  color: #1e2a3a;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.key-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 25;
-  background: transparent;
-}
-
-.key-menu {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 4px);
-  left: 0;
-  width: 360px;
-  max-width: 70vw;
-  padding: 12px;
-  border: 1px solid #d5dbe3;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 8px 24px rgba(30, 42, 58, 0.12);
-}
-
-.key-checks {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 12px;
-  max-height: 220px;
-  overflow: auto;
-}
-
-.key-checks label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #1e2a3a;
-  font-size: 14px;
-}
-
-.key-checks input { width: 16px; height: 16px; }
 
 button:focus-visible {
   outline: 2px solid #8ebaf2;
