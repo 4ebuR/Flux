@@ -14,6 +14,7 @@ public sealed class GiisReadInquiry(
     IBusinessGoalRepository goals,
     IPlanStepRepository steps,
     IGiisRequestRepository requests,
+    IGiisMethodRepository methods,
     IUnitOfWork uow,
     IClock clock)
 {
@@ -147,6 +148,11 @@ public sealed class GiisReadInquiry(
             .ToList();
         return new GiisQueueScreen(rows, counts);
     }
+
+    /// <summary>Каталог методов GIIS.</summary>
+    public Task<IReadOnlyList<GiisMethod>> ListCatalogAsync(
+        CancellationToken cancellationToken = default) =>
+        methods.ListAllAsync(cancellationToken);
 
     /// <summary>Ключи SourceDocument, в которых есть фрагмент.</summary>
     public Task<IReadOnlyList<string>> FindKeysAsync(
