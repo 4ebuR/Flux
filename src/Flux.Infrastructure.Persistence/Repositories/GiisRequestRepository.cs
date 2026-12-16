@@ -86,63 +86,52 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<GiisRequest>> ListRecentByMethodAsync(
-        string? methodName,
-        int take,
-        GiisRequestStatus? status = null,
-        string? search = null,
+    public async Task<IReadOnlyList<GiisRequest>> ListForScreenAsync(
+        GiisQueueFilter filter,
         CancellationToken cancellationToken = default)
     {
-        var (seq, messageId, text) = ParseSearch(search);
-        var query = db.GiisRequests.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrEmpty(methodName))
+        if (!TryParseIdentity(filter.Search, out var seq, out var messageId))
         {
-            query = query.Where(x => x.MethodName == methodName);
-        }
-        if (status is not null)
-        {
-            query = query.Where(x => x.Status == status);
+            return [];
         }
 
-        if (text is not null)
-        {
-            query = query.Where(x =>
-                x.SourceDocument.Contains(text)
-                || (seq != null && x.SeqId == seq)
-                || (messageId != null && x.MessageId == messageId));
-        }
-
-        return await query.OrderByDescending(x => x.CreatedAt).Take(take).ToListAsync(cancellationToken);
+        var query = ApplyScreen(db.GiisRequests.AsNoTracking(), filter, seq, messageId);
+        return await query.OrderByDescending(x => x.CreatedAt).Take(filter.Take).ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<GiisRequestArchive>> ListRecentArchiveByMethodAsync(
-        string? methodName,
-        int take,
-        GiisRequestStatus? status = null,
-        string? search = null,
+    public async Task<IReadOnlyList<GiisRequestArchive>> ListArchiveForScreenAsync(
+        GiisQueueFilter filter,
         CancellationToken cancellationToken = default)
     {
-        var (seq, messageId, text) = ParseSearch(search);
-        var query = db.GiisRequestArchives.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrEmpty(methodName))
+        if (!TryParseIdentity(filter.Search, out var seq, out var messageId))
         {
-            query = query.Where(x => x.MethodName == methodName);
-        }
-        if (status is not null)
-        {
-            query = query.Where(x => x.Status == status);
+            return [];
         }
 
-        if (text is not null)
+        var query = ApplyScreen(db.GiisRequestArchives.AsNoTracking(), filter, seq, messageId);
+        return await query.OrderByDescending(x => x.CreatedAt).Take(filter.Take).ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> ListSourceDocumentsAsync(
+        string fragment,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var text = fragment.Trim();
+        if (text.Length == 0)
         {
-            query = query.Where(x =>
-                x.SourceDocument.Contains(text)
-                || (seq != null && x.SeqId == seq)
-                || (messageId != null && x.MessageId == messageId));
+            return [];
         }
 
-        return await query.OrderByDescending(x => x.ArchivedAt).Take(take).ToListAsync(cancellationToken);
+        var live = db.GiisRequests.AsNoTracking()
+            .Where(x => x.SourceDocument.Contains(text))
+            .Select(x => x.SourceDocument);
+        var archived = db.GiisRequestArchives.AsNoTracking()
+            .Where(x => x.SourceDocument.Contains(text))
+            .Select(x => x.SourceDocument);
+        return await live.Union(archived).OrderBy(x => x).Take(take).ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -195,17 +184,80 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
             .OrderBy(x => x.AttemptNo)
             .ToListAsync(cancellationToken);
 
-    private static (long? Seq, Guid? MessageId, string? Text) ParseSearch(string? search)
+    private static IQueryable<T> ApplyScreen<T>(
+        IQueryable<T> query,
+        GiisQueueFilter filter,
+        long? seq,
+        Guid? messageId)
+        where T : class
     {
+        if (!string.IsNullOrEmpty(filter.MethodName))
+        {
+            var methodName = filter.MethodName;
+            query = query.Where(x => EF.Property<string>(x, nameof(GiisRequest.MethodName)) == methodName);
+        }
+
+        if (filter.Status is { } status)
+        {
+            query = query.Where(x => EF.Property<GiisRequestStatus>(x, nameof(GiisRequest.Status)) == status);
+        }
+
+        if (seq is long seqValue)
+        {
+            query = query.Where(x => EF.Property<long>(x, nameof(GiisRequest.SeqId)) == seqValue);
+        }
+        else if (messageId is Guid messageValue)
+        {
+            query = query.Where(x => EF.Property<Guid?>(x, nameof(GiisRequest.MessageId)) == messageValue);
+        }
+
+        var keys = filter.Keys.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToArray();
+        if (keys.Length > 0)
+        {
+            query = query.Where(x => keys.Contains(EF.Property<string>(x, nameof(GiisRequest.SourceDocument))));
+        }
+
+        if (!string.IsNullOrEmpty(filter.RequestIdPrefix))
+        {
+            var prefix = filter.RequestIdPrefix;
+            query = query.Where(x => EF.Property<string>(x, nameof(GiisRequest.RequestId)).StartsWith(prefix));
+        }
+
+        if (filter.CreatedFrom is { } createdFrom)
+        {
+            query = query.Where(x => EF.Property<DateTimeOffset>(x, nameof(GiisRequest.CreatedAt)) >= createdFrom);
+        }
+
+        if (filter.CreatedTo is { } createdTo)
+        {
+            query = query.Where(x => EF.Property<DateTimeOffset>(x, nameof(GiisRequest.CreatedAt)) < createdTo);
+        }
+
+        return query;
+    }
+
+    /// <summary>Пустой поиск подходит. Непустой текст без номера и messageId не подходит ни одной строке.</summary>
+    private static bool TryParseIdentity(string? search, out long? seq, out Guid? messageId)
+    {
+        seq = null;
+        messageId = null;
         if (string.IsNullOrWhiteSpace(search))
         {
-            return (null, null, null);
+            return true;
         }
 
         var text = search.Trim();
         var seqText = text.StartsWith("REQ-", StringComparison.OrdinalIgnoreCase) ? text[4..] : text;
-        long? seq = long.TryParse(seqText, out var parsedSeq) ? parsedSeq : null;
-        Guid? messageId = Guid.TryParse(text, out var parsedId) ? parsedId : null;
-        return (seq, messageId, text);
+        if (long.TryParse(seqText, out var parsedSeq))
+        {
+            seq = parsedSeq;
+        }
+
+        if (Guid.TryParse(text, out var parsedId))
+        {
+            messageId = parsedId;
+        }
+
+        return seq is not null || messageId is not null;
     }
 }

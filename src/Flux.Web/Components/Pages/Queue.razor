@@ -1,6 +1,7 @@
 @page "/"
 @rendermode InteractiveServer
 @implements IDisposable
+@using Flux.Application.Ports
 @using Flux.Domain
 @inject GiisReadInquiry Inquiry
 @inject IJSRuntime Js
@@ -17,7 +18,7 @@
             <p class="hint">Чтение партий и задачи. Отправку и Check выполняет служба WorkerHost.</p>
         </div>
         <div class="page-actions">
-            <button type="button" class="btn" @onclick="ToggleForm">Создать запрос</button>
+            <button type="button" class="btn" @onclick="ToggleForm">@(showForm ? "Скрыть параметры" : "Создать запрос")</button>
             <button type="button" class="btn ghost" @onclick="ReloadAsync">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
@@ -49,8 +50,8 @@
                 <label class="field method">
                     Метод
                     <select @bind="methodName" @bind:after="OnMethodChanged">
-                        <option value="@GiisMethodPair.SendGetBatch">SendGetBatch</option>
-                        <option value="@GiisMethodPair.SendGetBatchHierarchy">SendGetBatchHierarchy</option>
+                        <option value="@GiisMethodPair.SendGetBatch">Получить данные по партии</option>
+                        <option value="@GiisMethodPair.SendGetBatchHierarchy">Получить данные по иерархии партии</option>
                     </select>
                 </label>
                 @if (methodName == GiisMethodPair.SendGetBatch)
@@ -88,7 +89,7 @@
         </div>
         <div class="actions">
             <button type="button" class="btn" @onclick="SubmitAsync" disabled="@busy">Отправить</button>
-            <button type="button" class="btn ghost" @onclick="ClearAsync">Очистить</button>
+            <button type="button" class="btn ghost" @onclick="Clear">Очистить</button>
         </div>
         @if (!string.IsNullOrWhiteSpace(formError))
         {
@@ -98,10 +99,67 @@
     }
 
     <div class="card">
-        <label class="field search">
-            Поиск
-            <input @bind="searchText" @bind:event="oninput" placeholder="REQ, ИНП или messageId" />
-        </label>
+        <div class="fields">
+            <label class="field search">
+                Поиск
+                <input @bind="searchText" @bind:event="oninput" @bind:after="ReloadAsync" placeholder="REQ или messageId" />
+            </label>
+            <label class="field key">
+                Ключ
+                <input value="@keyFragment" @oninput="OnKeyFragmentInput" placeholder="ИНП или идентификатор задачи" />
+            </label>
+            <label class="field filter">
+                Метод
+                <select @bind="filterMethod" @bind:after="ReloadAsync">
+                    <option value="">Все</option>
+                    <option value="@GiisMethodPair.SendGetBatch">SendGetBatch</option>
+                    <option value="@GiisMethodPair.SendGetBatchHierarchy">SendGetBatchHierarchy</option>
+                    <option value="@GiisMethodPair.SendBatch">SendBatch</option>
+                </select>
+            </label>
+            <label class="field filter">
+                Где
+                <select @bind="filterPlace" @bind:after="ReloadAsync">
+                    <option value="">Все</option>
+                    <option value="queue">Очередь</option>
+                    <option value="archive">Архив</option>
+                </select>
+            </label>
+            <label class="field filter">
+                Тип ключа
+                <select @bind="filterKeyType" @bind:after="ReloadAsync">
+                    <option value="">Все</option>
+                    <option value="UIN_INP">UIN_INP</option>
+                    <option value="setID">setID</option>
+                    <option value="child">child</option>
+                    <option value="parent">parent</option>
+                </select>
+            </label>
+            <label class="field narrow">
+                Создан с
+                <input type="date" value="@DateValue(createdFrom)" @onchange="OnCreatedFrom" />
+            </label>
+            <label class="field narrow">
+                Создан по
+                <input type="date" value="@DateValue(createdTo)" @onchange="OnCreatedTo" />
+            </label>
+        </div>
+        @if (VisibleKeys.Count > 0)
+        {
+            <div class="key-checks">
+                @foreach (var key in VisibleKeys)
+                {
+                    <label>
+                        <input type="checkbox" checked="@selectedKeys.Contains(key)" @onchange="e => ToggleKey(key, e)" />
+                        <span>@key</span>
+                    </label>
+                }
+                @if (foundKeys.Count == 20)
+                {
+                    <span class="muted">Показаны первые 20 совпадений. Уточните фрагмент.</span>
+                }
+            </div>
+        }
     </div>
 
     <div class="card table-card">
@@ -126,15 +184,31 @@
                 {
                     <tr class="@(highlightId == row.Id ? "selected" : null)" @onclick="() => highlightId = row.Id">
                         <td>
-                            <button type="button" class="link" @onclick="() => Open(row)" @onclick:stopPropagation="true">REQ-@row.SeqId</button>
-                            <span class="stack"><span class="muted">@ShortMessage(row.MessageId)</span></span>
+                            <span class="copy-line">
+                                <button type="button" class="link" @onclick="() => Open(row)" @onclick:stopPropagation="true">REQ-@row.SeqId</button>
+                                <CopyButton Text="@ReqLabel(row.SeqId)" />
+                            </span>
+                            @if (row.MessageId is { } rowMessageId)
+                            {
+                                <span class="stack">
+                                    <span class="copy-line">
+                                        <span class="muted">@ShortMessage(rowMessageId)</span>
+                                        <CopyButton Text="@rowMessageId.ToString("D")" />
+                                    </span>
+                                </span>
+                            }
                         </td>
                         <td>@row.MethodName</td>
                         <td>@row.Place</td>
                         <td><span class="badge @StatusClass(row.Status)">@StatusText(row.Status)</span></td>
                         <td>@row.GiisStatus</td>
                         <td>@row.KeyName</td>
-                        <td>@row.SourceDocument</td>
+                        <td>
+                            <span class="copy-line">
+                                <span>@row.SourceDocument</span>
+                                <CopyButton Text="@row.SourceDocument" />
+                            </span>
+                        </td>
                         <td>
                             <span class="stack">
                                 <span>@row.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
@@ -162,7 +236,10 @@
         <div class="drawer" @onclick:stopPropagation="true">
             <div class="drawer-head">
                 <div>
-                    <h2>REQ-@opened.SeqId</h2>
+                    <div class="copy-line">
+                        <h2>REQ-@opened.SeqId</h2>
+                        <CopyButton Text="@ReqLabel(opened.SeqId)" />
+                    </div>
                     <p>@opened.KeyName · @opened.SourceDocument</p>
                 </div>
                 <button type="button" class="icon" @onclick="Close" aria-label="Закрыть">
@@ -172,9 +249,9 @@
                 </button>
             </div>
             <div class="tabs">
-                <button type="button" class="tab @(tab == "overview" ? "active" : null)" @onclick='() => tab = "overview"'>Обзор</button>
-                <button type="button" class="tab @(tab == "history" ? "active" : null)" @onclick='() => tab = "history"'>История попыток</button>
-                <button type="button" class="tab @(tab == "xml" ? "active" : null)" @onclick='() => tab = "xml"'>XML</button>
+                <button type="button" class="tab @(tab == "overview" ? "active" : null)" @onclick='() => ShowTab("overview")'>Обзор</button>
+                <button type="button" class="tab @(tab == "history" ? "active" : null)" @onclick='() => ShowTab("history")'>История попыток</button>
+                <button type="button" class="tab @(tab == "xml" ? "active" : null)" @onclick='() => ShowTab("xml")'>XML</button>
             </div>
             <div class="drawer-body">
                 @if (tab == "overview")
@@ -194,8 +271,8 @@
                         <div><span>Статус</span><span><span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span></span></div>
                         <div><span>Статус ГИИС</span><span>@opened.GiisStatus</span></div>
                         <div><span>Тип ключа</span><span>@opened.KeyName</span></div>
-                        <div><span>Ключ</span><span>@opened.SourceDocument</span></div>
-                        <div><span>messageId</span><span>@opened.MessageId</span></div>
+                        <div><span>Ключ</span><span class="copy-line"><span>@opened.SourceDocument</span><CopyButton Text="@opened.SourceDocument" /></span></div>
+                        <div><span>messageId</span><span class="copy-line"><span>@(opened.MessageId?.ToString("D"))</span><CopyButton Text="@opened.MessageId?.ToString("D")" /></span></div>
                         <div><span>Создан</span><span>@opened.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span></div>
                         <div><span>Обновлён</span><span class="muted">@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span></div>
                         <div><span>Длительность</span><span>@Duration(opened)</span></div>
@@ -261,14 +338,14 @@
                     <div class="xml-bar">
                         <label class="field xml-search">
                             Поиск в XML
-                            <input @bind="xmlSearch" @bind:event="oninput" placeholder="ИНП или номер пакета" />
+                            <input @bind="xmlSearch" @bind:event="oninput" @bind:after="MarkXmlReveal" placeholder="ИНП или номер пакета" />
                         </label>
                         <div class="xml-actions">
                             @if (!string.IsNullOrWhiteSpace(xmlSearch))
                             {
                                 <span class="muted">@(XmlMatchCount(opened.CheckResponseXml) == 0 ? "не найдено" : XmlMatchCount(opened.CheckResponseXml).ToString())</span>
                             }
-                            <button type="button" class="btn ghost" @onclick="SaveXml">
+                            <button @ref="saveXmlButton" type="button" class="btn ghost" data-filename="@DownloadName()" disabled="@string.IsNullOrWhiteSpace(opened.CheckResponseXml)">
                                 <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                                     <path d="M8 2.5v7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
                                     <path d="M5.2 7.2L8 10l2.8-2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
@@ -329,6 +406,15 @@
     private string pageText = "1";
     private string sizeText = "";
     private string searchText = "";
+    private string keyFragment = "";
+    private readonly List<string> selectedKeys = [];
+    private List<string> foundKeys = [];
+    private int keySearchGeneration;
+    private string filterMethod = "";
+    private string filterPlace = "";
+    private string filterKeyType = "";
+    private DateTime? createdFrom;
+    private DateTime? createdTo;
     private string? formError;
     private bool busy;
     private GiisRequestStatus? statusFilter;
@@ -339,10 +425,29 @@
     private List<GiisRequestErrorRow> errors = [];
     private string tab = "overview";
     private string xmlSearch = "";
+    private bool revealXml;
+    private ElementReference saveXmlButton;
     private PeriodicTimer? timer;
     private CancellationTokenSource? loop;
 
     private int Total => counts.Values.Sum();
+
+    private List<string> VisibleKeys =>
+        selectedKeys.Concat(foundKeys).Distinct(StringComparer.Ordinal).ToList();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (opened is not null && tab == "xml")
+        {
+            await Js.InvokeVoidAsync("fluxPrepareSave", saveXmlButton);
+        }
+
+        if (revealXml)
+        {
+            revealXml = false;
+            await Js.InvokeVoidAsync("fluxRevealXml");
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -369,7 +474,7 @@
 
     private async Task ReloadAsync()
     {
-        var screen = await Inquiry.LoadAsync(PageSize, statusFilter, searchText);
+        var screen = await Inquiry.LoadAsync(CurrentFilter());
         counts = screen.Counts.ToDictionary(x => x.Key, x => x.Value);
         rows = screen.Rows.ToList();
         if (opened is not null)
@@ -422,7 +527,7 @@
         }
     }
 
-    private async Task ClearAsync()
+    private void Clear()
     {
         methodName = GiisMethodPair.SendGetBatch;
         keyName = "uin";
@@ -430,9 +535,7 @@
         keyValue = "";
         pageText = "1";
         sizeText = "";
-        searchText = "";
         formError = null;
-        await ReloadAsync();
     }
 
     private async Task SetStatus(GiisRequestStatus? status)
@@ -515,18 +618,143 @@
         }
     }
 
-    private async Task SaveXml()
+    private string DownloadName()
     {
-        if (opened?.CheckResponseXml is not { Length: > 0 } xml)
+        if (opened is null)
+        {
+            return "request.xml";
+        }
+
+        return opened.MessageId is { } id
+            ? id.ToString("D") + ".xml"
+            : "REQ-" + opened.SeqId + ".xml";
+    }
+
+    private void ShowTab(string name)
+    {
+        tab = name;
+        revealXml = name == "xml" && !string.IsNullOrWhiteSpace(xmlSearch);
+    }
+
+    private void MarkXmlReveal()
+    {
+        revealXml = tab == "xml" && !string.IsNullOrWhiteSpace(xmlSearch);
+    }
+
+    private async Task OnKeyFragmentInput(ChangeEventArgs change)
+    {
+        keyFragment = change.Value?.ToString() ?? "";
+        var generation = ++keySearchGeneration;
+        IReadOnlyList<string> found = [];
+        if (!string.IsNullOrWhiteSpace(keyFragment))
+        {
+            found = await Inquiry.FindKeysAsync(keyFragment.Trim());
+        }
+
+        if (generation != keySearchGeneration)
         {
             return;
         }
 
-        var name = opened.MessageId is { } id
-            ? id.ToString("D") + ".xml"
-            : "REQ-" + opened.SeqId + ".xml";
-        await Js.InvokeVoidAsync("fluxDownload", name, FormatXml(xml));
+        foundKeys = found.ToList();
     }
+
+    private async Task ToggleKey(string key, ChangeEventArgs change)
+    {
+        var on = change.Value is bool value && value;
+        if (on)
+        {
+            if (!selectedKeys.Contains(key, StringComparer.Ordinal))
+            {
+                selectedKeys.Add(key);
+            }
+        }
+        else
+        {
+            selectedKeys.RemoveAll(x => string.Equals(x, key, StringComparison.Ordinal));
+        }
+
+        await ReloadAsync();
+    }
+
+    private GiisQueueFilter CurrentFilter() => new(
+        PageSize,
+        statusFilter,
+        searchText,
+        selectedKeys.ToArray(),
+        string.IsNullOrEmpty(filterMethod) ? null : filterMethod,
+        filterPlace switch
+        {
+            "queue" => GiisQueuePlace.Queue,
+            "archive" => GiisQueuePlace.Archive,
+            _ => GiisQueuePlace.Any,
+        },
+        filterKeyType switch
+        {
+            "UIN_INP" => "uin:",
+            "setID" => "setId:",
+            "child" => "child:",
+            "parent" => "parent:",
+            _ => null,
+        },
+        StartOfLocalDay(createdFrom),
+        StartOfNextLocalDay(createdTo));
+
+    private async Task OnCreatedFrom(ChangeEventArgs change)
+    {
+        createdFrom = ParseDate(change.Value?.ToString());
+        await ReloadAsync();
+    }
+
+    private async Task OnCreatedTo(ChangeEventArgs change)
+    {
+        createdTo = ParseDate(change.Value?.ToString());
+        await ReloadAsync();
+    }
+
+    private static string DateValue(DateTime? value) =>
+        value is { } date ? date.ToString("yyyy-MM-dd") : "";
+
+    private static DateTime? ParseDate(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return DateTime.TryParseExact(
+            text,
+            "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None,
+            out var date)
+            ? date
+            : null;
+    }
+
+    private static DateTimeOffset? StartOfLocalDay(DateTime? value)
+    {
+        if (value is not { } date)
+        {
+            return null;
+        }
+
+        var local = DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified);
+        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+    }
+
+    private static DateTimeOffset? StartOfNextLocalDay(DateTime? value)
+    {
+        if (value is not { } date)
+        {
+            return null;
+        }
+
+        var local = DateTime.SpecifyKind(date.Date.AddDays(1), DateTimeKind.Unspecified);
+        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+    }
+
+    private static string ReqLabel(long seqId) => "REQ-" + seqId;
 
     private int Count(GiisRequestStatus status) => counts.GetValueOrDefault(status);
 

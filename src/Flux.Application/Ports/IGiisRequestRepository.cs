@@ -31,20 +31,20 @@ public interface IGiisRequestRepository
     /// </summary>
     Task<int> ArchiveTerminalAsync(int take, DateTimeOffset utcNow, CancellationToken cancellationToken = default);
 
-    /// <summary>Последние запросы метода, новые сверху. Для экрана, не для Sender.</summary>
-    Task<IReadOnlyList<GiisRequest>> ListRecentByMethodAsync(
-        string? methodName,
-        int take,
-        GiisRequestStatus? status = null,
-        string? search = null,
+    /// <summary>Строки очереди для экрана. Отбор до лимита take.</summary>
+    Task<IReadOnlyList<GiisRequest>> ListForScreenAsync(
+        GiisQueueFilter filter,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Последние архивные запросы метода, новые сверху.</summary>
-    Task<IReadOnlyList<GiisRequestArchive>> ListRecentArchiveByMethodAsync(
-        string? methodName,
+    /// <summary>Строки архива для экрана. Отбор до лимита take.</summary>
+    Task<IReadOnlyList<GiisRequestArchive>> ListArchiveForScreenAsync(
+        GiisQueueFilter filter,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Разные SourceDocument, в которых есть фрагмент. Очередь и архив.</summary>
+    Task<IReadOnlyList<string>> ListSourceDocumentsAsync(
+        string fragment,
         int take,
-        GiisRequestStatus? status = null,
-        string? search = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Сколько запросов метода в очереди и архиве по каждому статусу.</summary>
@@ -60,3 +60,28 @@ public interface IGiisRequestRepository
         Guid gisRequestId,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>Какую таблицу читает экран.</summary>
+public enum GiisQueuePlace
+{
+    /// <summary>Очередь и архив.</summary>
+    Any = 0,
+
+    /// <summary>Только операционная очередь.</summary>
+    Queue = 1,
+
+    /// <summary>Только архив.</summary>
+    Archive = 2,
+}
+
+/// <summary>Отбор экрана очереди. Счётчики статусов от него не зависят.</summary>
+public sealed record GiisQueueFilter(
+    int Take,
+    GiisRequestStatus? Status,
+    string? Search,
+    IReadOnlyList<string> Keys,
+    string? MethodName,
+    GiisQueuePlace Place,
+    string? RequestIdPrefix,
+    DateTimeOffset? CreatedFrom,
+    DateTimeOffset? CreatedTo);
