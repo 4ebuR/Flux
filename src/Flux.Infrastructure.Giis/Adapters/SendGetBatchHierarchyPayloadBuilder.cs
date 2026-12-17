@@ -37,7 +37,7 @@ public sealed class SendGetBatchHierarchyPayloadBuilder : IGiisPayloadBuilder
         var size = ReadOptionalInt(root, "size");
         var sb = new StringBuilder();
         sb.Append("<UIN_INP>").Append(GiisXml.Escape(uin)).Append("</UIN_INP>");
-        sb.Append("<type><").Append(relation).Append("/></type>");
+        sb.Append("<type><").Append(relation).Append(">1</").Append(relation).Append("></type>");
         if (page is { } pageNo)
         {
             sb.Append("<page>").Append(pageNo.ToString(CultureInfo.InvariantCulture)).Append("</page>");

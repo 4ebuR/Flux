@@ -89,4 +89,7 @@ public enum GiisRequestErrorKind
 
     /// <summary>Check вернул ошибку, частичный успех или исчерпал лимит.</summary>
     Check = 1,
+
+    /// <summary>Оператор снял запрос с очереди.</summary>
+    Stop = 2,
 }

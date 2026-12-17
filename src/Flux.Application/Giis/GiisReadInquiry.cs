@@ -289,27 +289,122 @@ public sealed class GiisReadInquiry(
         await uow.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Последний поиск дубликатов для блока на экране.</summary>
-    public async Task<DuplicateSearchView?> LoadLatestDuplicateAsync(
+    /// <summary>Поиски дубликатов, которые ещё на экране. Снятые карточки не возвращает.</summary>
+    public async Task<IReadOnlyList<DuplicateSearchView>> LoadOpenDuplicatesAsync(
         CancellationToken cancellationToken = default)
     {
-        var found = await goals.ListByGoalTypeAsync(GoalTypes.DuplicateSearch, 1, cancellationToken);
-        var goal = found.FirstOrDefault();
-        if (goal is null)
+        var executing = await goals.ListByTypeAndStatusAsync(
+            GoalTypes.DuplicateSearch,
+            BusinessGoalStatus.Executing,
+            50,
+            cancellationToken);
+        var recent = await goals.ListByGoalTypeAsync(GoalTypes.DuplicateSearch, 100, cancellationToken);
+        var open = new List<DuplicateSearchView>();
+        var seen = new HashSet<Guid>();
+        foreach (var goal in executing.Concat(recent).OrderByDescending(x => x.CreatedAt))
         {
-            return null;
+            if (!seen.Add(goal.Id))
+            {
+                continue;
+            }
+
+            var snapshot = DuplicateSearchSnapshot.FromJson(goal.TargetParamsJson);
+            if (snapshot.Dismissed)
+            {
+                continue;
+            }
+
+            open.Add(await ToDuplicateView(goal, snapshot, cancellationToken));
+        }
+
+        return open;
+    }
+
+    /// <summary>Убирает законченную карточку с экрана. Строка цели остаётся.</summary>
+    public async Task DismissDuplicateAsync(Guid goalId, CancellationToken cancellationToken = default)
+    {
+        var goal = await goals.GetByIdAsync(goalId, cancellationToken)
+            ?? throw new InvalidOperationException("Задача не найдена.");
+        if (!string.Equals(goal.GoalType, GoalTypes.DuplicateSearch, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Это не поиск дубликатов.");
+        }
+
+        if (goal.Status is not (BusinessGoalStatus.Completed or BusinessGoalStatus.Failed or BusinessGoalStatus.Stopped))
+        {
+            throw new InvalidOperationException("Задача ещё выполняется.");
         }
 
         var snapshot = DuplicateSearchSnapshot.FromJson(goal.TargetParamsJson);
+        snapshot.Dismissed = true;
+        goal.TargetParamsJson = snapshot.ToJson();
+        goal.UpdatedAt = clock.UtcNow;
+        await goals.UpdateAsync(goal, cancellationToken);
+        await uow.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<DuplicateSearchView> ToDuplicateView(
+        BusinessGoal goal,
+        DuplicateSearchSnapshot snapshot,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<DuplicateCandidate> packets = [];
+        if (snapshot.Ready)
+        {
+            var plan = await steps.ListByGoalIdAsync(goal.Id, cancellationToken);
+            packets = plan
+                .Where(x => x.MethodName == GiisMethodPair.SendGetBatchHierarchy)
+                .SelectMany(x => DuplicateSearchObserved.Read(x.ObservedResultJson).Batches)
+                .ToList();
+        }
+
         return new DuplicateSearchView(
             goal.Id,
             snapshot.Key,
             snapshot.Value,
             DuplicateSearchSnapshot.FileNameFor(snapshot.Key, snapshot.Value),
+            DuplicateSearchSnapshot.PacketFileNameFor(snapshot.Key, snapshot.Value),
             snapshot.Progress,
             snapshot.Error,
             snapshot.Ready,
-            snapshot.Rows);
+            goal.Status is BusinessGoalStatus.Completed or BusinessGoalStatus.Failed or BusinessGoalStatus.Stopped,
+            snapshot.Rows,
+            packets);
+    }
+
+    /// <summary>Снимает запрос с отправки и с Check. Повтор — только новым запросом.</summary>
+    public async Task StopAsync(Guid requestId, CancellationToken cancellationToken = default)
+    {
+        var request = await requests.GetByIdAsync(requestId, cancellationToken)
+            ?? throw new InvalidOperationException("Запрос не найден.");
+        if (request.Status is GiisRequestStatus.Success
+            or GiisRequestStatus.PartialSuccess
+            or GiisRequestStatus.Error
+            or GiisRequestStatus.Stopped)
+        {
+            throw new InvalidOperationException("Запрос уже завершён.");
+        }
+
+        var now = clock.UtcNow;
+        request.Status = GiisRequestStatus.Stopped;
+        request.NextCheckAt = null;
+        request.ErrorCode = "stopped";
+        request.ErrorInfoJson = JsonSerializer.Serialize(new { message = "Остановлено оператором." });
+        request.UpdatedAt = now;
+        if (request.PlanStepId is { } stepId)
+        {
+            var step = await steps.GetByIdAsync(stepId, cancellationToken);
+            if (step is not null && PlanStepFailure.TryMark(step, now))
+            {
+                await steps.UpdateAsync(step, cancellationToken);
+            }
+        }
+
+        await requests.AddErrorAsync(
+            GiisErrorLog.Create(request, GiisRequestErrorKind.Stop, now, "Остановлено оператором."),
+            cancellationToken);
+        await requests.UpdateAsync(request, cancellationToken);
+        await uow.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>Сбои запроса для вкладки истории. Успех сюда не входит.</summary>
@@ -360,10 +455,13 @@ public sealed record DuplicateSearchView(
     string Key,
     string Value,
     string FileName,
+    string PacketFileName,
     string? Progress,
     string? Error,
     bool Ready,
-    IReadOnlyList<DuplicateSearchRow> Rows);
+    bool Finished,
+    IReadOnlyList<DuplicateSearchRow> Rows,
+    IReadOnlyList<DuplicateCandidate> Packets);
 
 /// <summary>Одна строка истории сбоев.</summary>
 public sealed record GiisRequestErrorRow(

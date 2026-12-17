@@ -65,7 +65,7 @@ h2 { margin: 0; font-size: 20px; font-weight: 600; }
 }
 
 .field.key { flex: 0 0 340px; min-width: 340px; }
-.field.method { flex: 0 0 420px; min-width: 420px; max-width: none; }
+.field.method { flex: 0 0 340px; min-width: 340px; max-width: none; }
 .field.narrow { flex: 0 0 148px; }
 .field.grow { flex: 1 1 180px; }
 .field.search { flex: 1 1 220px; }
@@ -135,6 +135,7 @@ button.icon {
 
 button.icon:hover { background: #f3f5f7; color: #1e2a3a; }
 button.icon.copy { width: 22px; height: 22px; }
+button.icon.copy.copied { color: #2e7d32; background: #e7f6ea; }
 
 .copy-line {
   display: inline-flex;
@@ -196,6 +197,11 @@ button.counter.active { background: #d7ebff; border-color: #d7ebff; }
   gap: 16px;
   padding: 16px 16px 0;
 }
+
+.dup-head .actions { margin-top: 0; }
+.dup-find { padding: 12px 16px 0; }
+.dup-find .field.search { flex: 1 1 280px; max-width: 420px; }
+tr.dup-hit td { background: #fff4e0; }
 
 .dup-note { margin: 0 16px 16px; }
 
@@ -403,7 +409,9 @@ button.tab.active {
 }
 
 .xml-search { flex: 1 1 240px; max-width: 360px; }
-.xml-actions { display: flex; align-items: center; gap: 8px; }
+.xml-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.xml-actions .btn { white-space: nowrap; }
+.xml-count { min-width: 1.5em; text-align: right; white-space: nowrap; }
 pre mark { background: #ffe08a; color: inherit; }
 
 pre {

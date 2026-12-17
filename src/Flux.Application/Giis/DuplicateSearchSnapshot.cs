@@ -32,11 +32,31 @@ public sealed class DuplicateSearchSnapshot
     /// <summary>Все страницы собраны, таблица окончательная.</summary>
     public bool Ready { get; set; }
 
+    /// <summary>Оператор убрал карточку с экрана. Задача в базе остаётся.</summary>
+    public bool Dismissed { get; set; }
+
     /// <summary>Строки с номером пакета, который встретился больше одного раза.</summary>
     public List<DuplicateSearchRow> Rows { get; set; } = [];
 
     /// <summary>Имя файла: {setId}_set.xlsx или {uin}.xlsx.</summary>
     public static string FileNameFor(string key, string value)
+    {
+        var safe = SafeFileName(value);
+        return string.Equals(key, "setId", StringComparison.Ordinal)
+            ? safe + "_set.xlsx"
+            : safe + ".xlsx";
+    }
+
+    /// <summary>Имя файла найденных пакетов: {setId}_set_packets.xlsx или {uin}_packets.xlsx.</summary>
+    public static string PacketFileNameFor(string key, string value)
+    {
+        var safe = SafeFileName(value);
+        return string.Equals(key, "setId", StringComparison.Ordinal)
+            ? safe + "_set_packets.xlsx"
+            : safe + "_packets.xlsx";
+    }
+
+    private static string SafeFileName(string value)
     {
         var safe = value.Trim();
         foreach (var ch in Path.GetInvalidFileNameChars())
@@ -44,14 +64,7 @@ public sealed class DuplicateSearchSnapshot
             safe = safe.Replace(ch, '_');
         }
 
-        if (safe.Length == 0)
-        {
-            safe = "duplicates";
-        }
-
-        return string.Equals(key, "setId", StringComparison.Ordinal)
-            ? safe + "_set.xlsx"
-            : safe + ".xlsx";
+        return safe.Length == 0 ? "duplicates" : safe;
     }
 
     /// <summary>JSON снимка.</summary>

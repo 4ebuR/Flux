@@ -46,7 +46,8 @@ window.fluxPrepareSave = (button) => {
   });
 };
 
-window.fluxPrepareXlsx = (button, dotnet) => {
+window.fluxPrepareXlsx = (dotnet) => {
+  document.querySelectorAll(".save-xlsx").forEach((button) => {
   if (!button || button.dataset.bound === "1") {
     return;
   }
@@ -73,7 +74,8 @@ window.fluxPrepareXlsx = (button, dotnet) => {
       }
     }
 
-    const base64 = await dotnet.invokeMethodAsync("BuildDuplicateXlsx");
+    const method = button.dataset.kind === "packets" ? "BuildPacketXlsx" : "BuildDuplicateXlsx";
+    const base64 = await dotnet.invokeMethodAsync(method, button.dataset.goal || "");
     if (!base64) {
       return;
     }
@@ -102,6 +104,7 @@ window.fluxPrepareXlsx = (button, dotnet) => {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+  });
   });
 };
 

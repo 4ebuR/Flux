@@ -270,7 +270,7 @@ public sealed class DuplicateSearchPlanner(
         var pages = 1;
         foreach (var step in done)
         {
-            pages = Math.Max(pages, ReadObserved(step).Pages);
+            pages = Math.Max(pages, DuplicateSearchObserved.Read(step.ObservedResultJson).Pages);
         }
 
         return pages;
@@ -289,7 +289,7 @@ public sealed class DuplicateSearchPlanner(
             .ToList();
 
     private static IEnumerable<DuplicateCandidate> ReadBatches(PlanStep step) =>
-        ReadObserved(step).Batches;
+        DuplicateSearchObserved.Read(step.ObservedResultJson).Batches;
 
     private static (int Page, string Uin) ReadPlan(PlanStep step)
     {
@@ -302,50 +302,9 @@ public sealed class DuplicateSearchPlanner(
         return (page, uin);
     }
 
-    private static Observed ReadObserved(PlanStep step)
-    {
-        if (string.IsNullOrWhiteSpace(step.ObservedResultJson))
-        {
-            return new Observed(1, []);
-        }
-
-        try
-        {
-            using var doc = JsonDocument.Parse(step.ObservedResultJson);
-            var root = doc.RootElement;
-            var pages = root.TryGetProperty("pages", out var pagesEl) && pagesEl.TryGetInt32(out var count) && count > 0
-                ? count
-                : 1;
-            var batches = new List<DuplicateCandidate>();
-            if (root.TryGetProperty("batches", out var list) && list.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in list.EnumerateArray())
-                {
-                    var uin = item.TryGetProperty("uin", out var uinEl) ? uinEl.GetString() ?? string.Empty : string.Empty;
-                    var name = item.TryGetProperty("name", out var nameEl) ? nameEl.GetString() ?? string.Empty : string.Empty;
-                    var description = item.TryGetProperty("description", out var descriptionEl)
-                        ? descriptionEl.GetString() ?? string.Empty
-                        : string.Empty;
-                    long? weight = item.TryGetProperty("weight", out var weightEl) && weightEl.TryGetInt64(out var stone)
-                        ? stone
-                        : null;
-                    batches.Add(new DuplicateCandidate(description, uin, name, weight));
-                }
-            }
-
-            return new Observed(pages, batches);
-        }
-        catch (JsonException)
-        {
-            return new Observed(1, []);
-        }
-    }
-
     private static void Save(BusinessGoal goal, DuplicateSearchSnapshot snapshot, DateTimeOffset now)
     {
         goal.TargetParamsJson = snapshot.ToJson();
         goal.UpdatedAt = now;
     }
-
-    private sealed record Observed(int Pages, IReadOnlyList<DuplicateCandidate> Batches);
 }

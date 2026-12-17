@@ -55,7 +55,7 @@ public class GiisPayloadBuilderTests
         var xml = new SendGetBatchHierarchyPayloadBuilder().BuildRequestXml(
             GiisMethodPair.SendGetBatchHierarchy,
             """{"uin":"INP-1","relation":"child","page":1,"size":50}""");
-        Assert.Equal("<UIN_INP>INP-1</UIN_INP><type><child/></type><page>1</page><size>50</size>", xml);
+        Assert.Equal("<UIN_INP>INP-1</UIN_INP><type><child>1</child></type><page>1</page><size>50</size>", xml);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class GiisPayloadBuilderTests
         var xml = new SendGetBatchHierarchyPayloadBuilder().BuildRequestXml(
             GiisMethodPair.SendGetBatchHierarchy,
             """{"uin":"INP-1","relation":"parent"}""");
-        Assert.Equal("<UIN_INP>INP-1</UIN_INP><type><parent/></type>", xml);
+        Assert.Equal("<UIN_INP>INP-1</UIN_INP><type><parent>1</parent></type>", xml);
     }
 
     [Fact]
