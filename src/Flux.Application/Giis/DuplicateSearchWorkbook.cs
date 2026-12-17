@@ -11,7 +11,7 @@ namespace Flux.Application.Giis;
 public static class DuplicateSearchWorkbook
 {
     /// <summary>Файл xlsx: номер пакета, ИНП, наименование, вес в каратах.</summary>
-    public static byte[] Build(IReadOnlyList<DuplicateSearchRow> rows)
+    public static byte[] Build(IReadOnlyList<DuplicateSearchRow> rows, string sheetName = "Дубликаты")
     {
         using var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -32,11 +32,12 @@ public static class DuplicateSearchWorkbook
                   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
                 </Relationships>
                 """);
-            Write(zip, "xl/workbook.xml", """
+            var sheet = SecurityElement.Escape(sheetName);
+            Write(zip, "xl/workbook.xml", $"""
                 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
                 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                   <sheets>
-                    <sheet name="Дубликаты" sheetId="1" r:id="rId1"/>
+                    <sheet name="{sheet}" sheetId="1" r:id="rId1"/>
                   </sheets>
                 </workbook>
                 """);

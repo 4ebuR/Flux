@@ -10,6 +10,7 @@ namespace Flux.WorkerHost;
 
 /// <summary>
 /// Send для giis_request в статусе New. Не повторяет Send, если уже есть messageId.
+/// Ошибка без messageId оставляет статус Error: тот же запрос снова не отправляется.
 /// XML собирает адаптер из PlannedParamsJson.
 /// </summary>
 public sealed class SenderWorker(
@@ -133,19 +134,10 @@ public sealed class SenderWorker(
             await requests.AddErrorAsync(
                 GiisErrorLog.Create(request, GiisRequestErrorKind.Send, now, sendMessage, GiisRequestStatus.Error),
                 cancellationToken);
-            if (!send.IsFatal)
-            {
-                request.Status = GiisRequestStatus.New;
-                request.MessageId = null;
-                logger.LogWarning(
-                    "SenderWorker: временный сбой Send {Id}: {Error}. Повторим.",
-                    request.Id,
-                    send.ErrorMessage);
-            }
-            else
-            {
-                logger.LogError("SenderWorker: фатальный Send {Id}: {Error}.", request.Id, send.ErrorMessage);
-            }
+            logger.LogError(
+                "SenderWorker: Send {Id} без messageId: {Error}. Повтор только новым запросом.",
+                request.Id,
+                send.ErrorMessage);
         }
 
         await MarkStepIfRequestFailedAsync(request, steps, now, cancellationToken);
@@ -181,11 +173,8 @@ public sealed class SenderWorker(
         request.ErrorCode = code;
         request.ErrorInfoJson = JsonSerializer.Serialize(new { message, isFatal });
         request.UpdatedAt = now;
-        if (isFatal)
-        {
-            request.Status = GiisRequestStatus.Error;
-            request.NextCheckAt = null;
-        }
+        request.Status = GiisRequestStatus.Error;
+        request.NextCheckAt = null;
     }
 
     private async Task SaveIgnoringConcurrencyAsync(IUnitOfWork uow, CancellationToken cancellationToken)

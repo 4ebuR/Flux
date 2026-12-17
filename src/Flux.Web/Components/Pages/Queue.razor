@@ -111,28 +111,83 @@
         </div>
     }
 
-    @if (duplicate is not null)
+    @foreach (var search in duplicates)
     {
+        var lookup = Lookup(search);
         <div class="card table-card">
             <div class="dup-head">
                 <div>
                     <strong>Поиск дубликатов</strong>
-                    <p class="hint">@DuplicateKeyLabel(duplicate.Key) @duplicate.Value</p>
+                    <p class="hint">@DuplicateKeyLabel(search.Key) @search.Value</p>
                 </div>
-                @if (duplicate.Ready)
-                {
-                    <button type="button" class="btn" @ref="saveXlsxButton" data-filename="@duplicate.FileName">Сохранить Excel</button>
-                }
+                <div class="actions">
+                    @if (lookup is { Found.Count: > 0 })
+                    {
+                        <button type="button" class="btn save-xlsx" data-kind="packets" data-filename="@search.PacketFileName" data-goal="@search.GoalId">Сохранить Excel</button>
+                    }
+                    else if (lookup is null && search.Ready && search.Rows.Count > 0)
+                    {
+                        <button type="button" class="btn save-xlsx" data-kind="duplicates" data-filename="@search.FileName" data-goal="@search.GoalId">Сохранить Excel</button>
+                    }
+                    @if (search.Finished)
+                    {
+                        <button type="button" class="btn ghost" @onclick="() => DismissAsync(search.GoalId)" disabled="@busy">Убрать</button>
+                    }
+                </div>
             </div>
-            @if (!string.IsNullOrWhiteSpace(duplicate.Error))
+            @if (search.Ready)
             {
-                <div class="error dup-note">@duplicate.Error</div>
+                <div class="dup-find">
+                    <label class="field search">
+                        Номера пакетов
+                        <input value="@PacketQuery(search.GoalId)" @oninput="e => SetPacketQuery(search.GoalId, e)" placeholder="через запятую" />
+                    </label>
+                </div>
             }
-            else if (!duplicate.Ready)
+            @if (!string.IsNullOrWhiteSpace(search.Error))
             {
-                <p class="hint dup-note">@duplicate.Progress</p>
+                <div class="error dup-note">@search.Error</div>
             }
-            else if (duplicate.Rows.Count == 0)
+            else if (!search.Ready)
+            {
+                <p class="hint dup-note">@search.Progress</p>
+            }
+            else if (lookup is not null)
+            {
+                @if (lookup.Found.Count == 0)
+                {
+                    <p class="hint dup-note">Ничего не найдено.</p>
+                }
+                else
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Номер пакета</th>
+                                <th>ИНП</th>
+                                <th>Наименование</th>
+                                <th>Вес в каратах</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in lookup.Found)
+                            {
+                                <tr class="@(item.Duplicate ? "dup-hit" : null)">
+                                    <td>@item.Description</td>
+                                    <td>@item.Uin</td>
+                                    <td>@item.Name</td>
+                                    <td>@Carats(item.WeightCt)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                @if (lookup.Missing.Count > 0)
+                {
+                    <p class="hint dup-note">Нет в партии: @string.Join(", ", lookup.Missing)</p>
+                }
+            }
+            else if (search.Rows.Count == 0)
             {
                 <p class="hint dup-note">Дубликатов нет.</p>
             }
@@ -148,7 +203,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var item in duplicate.Rows)
+                        @foreach (var item in search.Rows)
                         {
                             <tr>
                                 <td>@item.Description</td>
@@ -365,17 +420,6 @@
                     }
                     else
                     {
-                        @foreach (var error in errors)
-                        {
-                            <div class="history-item">
-                                <span class="history-no">@error.AttemptNo</span>
-                                <div>
-                                    <span class="badge @StatusClass(error.Status)">@StatusText(error.Status)</span>
-                                    <span class="muted">@KindText(error.Kind) · @error.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
-                                    <p>@ErrorLine(error.ErrorCode, error.Message)</p>
-                                </div>
-                            </div>
-                        }
                         @if (opened.Status == GiisRequestStatus.Success)
                         {
                             <div class="history-item">
@@ -384,6 +428,17 @@
                                     <span class="badge @StatusClass(opened.Status)">@StatusText(opened.Status)</span>
                                     <span class="muted">@opened.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
                                     <p>@opened.GiisStatus</p>
+                                </div>
+                            </div>
+                        }
+                        @foreach (var error in errors.OrderByDescending(x => x.AttemptNo))
+                        {
+                            <div class="history-item">
+                                <span class="history-no">@error.AttemptNo</span>
+                                <div>
+                                    <span class="badge @StatusClass(error.Status)">@StatusText(error.Status)</span>
+                                    <span class="muted">@KindText(error.Kind) · @error.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                                    <p>@ErrorLine(error.ErrorCode, error.Message)</p>
                                 </div>
                             </div>
                         }
@@ -399,7 +454,7 @@
                         <div class="xml-actions">
                             @if (!string.IsNullOrWhiteSpace(xmlSearch))
                             {
-                                <span class="muted">@(XmlMatchCount(opened.CheckResponseXml) == 0 ? "не найдено" : XmlMatchCount(opened.CheckResponseXml).ToString())</span>
+                                <span class="muted xml-count">@XmlMatchCount(opened.CheckResponseXml)</span>
                             }
                             <button @ref="saveXmlButton" type="button" class="btn ghost" data-filename="@DownloadName()" disabled="@string.IsNullOrWhiteSpace(opened.CheckResponseXml)">
                                 <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -423,6 +478,10 @@
             </div>
             <div class="drawer-foot">
                 <button type="button" class="btn ghost" @onclick="Close">Закрыть</button>
+                @if (CanStop(opened))
+                {
+                    <button type="button" class="btn ghost" @onclick="StopRequestAsync" disabled="@busy">Остановить</button>
+                }
                 @if (opened.MethodName is GiisMethodPair.SendGetBatch or GiisMethodPair.SendGetBatchHierarchy)
                 {
                     <button type="button" class="btn" @onclick="RepeatAsync" disabled="@busy">
@@ -488,9 +547,9 @@
     private string xmlSearch = "";
     private bool revealXml;
     private ElementReference saveXmlButton;
-    private ElementReference saveXlsxButton;
     private DotNetObjectReference<Queue>? dotNet;
-    private DuplicateSearchView? duplicate;
+    private List<DuplicateSearchView> duplicates = [];
+    private readonly Dictionary<Guid, string> packetQuery = [];
     private PeriodicTimer? timer;
     private CancellationTokenSource? loop;
 
@@ -510,9 +569,9 @@
             await Js.InvokeVoidAsync("fluxPrepareSave", saveXmlButton);
         }
 
-        if (duplicate?.Ready == true && dotNet is not null)
+        if (dotNet is not null && duplicates.Any(x => x.Ready))
         {
-            await Js.InvokeVoidAsync("fluxPrepareXlsx", saveXlsxButton, dotNet);
+            await Js.InvokeVoidAsync("fluxPrepareXlsx", dotNet);
         }
 
         if (revealXml)
@@ -612,7 +671,7 @@
         var screen = await Inquiry.LoadAsync(CurrentFilter());
         counts = screen.Counts.ToDictionary(x => x.Key, x => x.Value);
         rows = screen.Rows.ToList();
-        duplicate = await Inquiry.LoadLatestDuplicateAsync();
+        duplicates = (await Inquiry.LoadOpenDuplicatesAsync()).ToList();
         filterError = null;
         if (opened is not null)
         {
@@ -714,6 +773,36 @@
 
         var fresh = await Inquiry.ListErrorsAsync(opened.Id);
         errors = fresh.ToList();
+    }
+
+    private static bool CanStop(GiisRequestRow row) =>
+        row.Place == "Очередь"
+        && row.Status is GiisRequestStatus.New
+            or GiisRequestStatus.SentToProxy
+            or GiisRequestStatus.Processing;
+
+    private async Task StopRequestAsync()
+    {
+        if (opened is null || !CanStop(opened))
+        {
+            return;
+        }
+
+        formError = null;
+        busy = true;
+        try
+        {
+            await Inquiry.StopAsync(opened.Id);
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            formError = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 
     private async Task RepeatAsync()
@@ -918,18 +1007,28 @@
         return number;
     }
 
-    private static string Duration(GiisRequestRow row)
-    {
-        var seconds = (row.UpdatedAt - row.CreatedAt).TotalSeconds;
-        if (seconds < 0)
-        {
-            seconds = 0;
-        }
+    private static string Duration(GiisRequestRow row) =>
+        GiisDurationText.Format(row.UpdatedAt - row.CreatedAt);
 
-        var text = seconds < 10
-            ? seconds.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("ru-RU"))
-            : Math.Round(seconds).ToString("0", System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
-        return text + " с";
+    private async Task DismissAsync(Guid goalId)
+    {
+        busy = true;
+        filterError = null;
+        await dbGate.WaitAsync();
+        try
+        {
+            await Inquiry.DismissDuplicateAsync(goalId);
+            await LoadCore();
+        }
+        catch (Exception ex)
+        {
+            filterError = ex.Message;
+        }
+        finally
+        {
+            dbGate.Release();
+            busy = false;
+        }
     }
 
     private static string ShortMessage(Guid? messageId)
@@ -1038,6 +1137,7 @@
     {
         GiisRequestErrorKind.Send => "Send",
         GiisRequestErrorKind.Check => "Check",
+        GiisRequestErrorKind.Stop => "Остановка",
         _ => "",
     };
 
@@ -1078,15 +1178,56 @@
     };
 
     [Microsoft.JSInterop.JSInvokable]
-    public string BuildDuplicateXlsx()
+    public string BuildDuplicateXlsx(string goalId)
     {
-        if (duplicate is not { Ready: true })
+        if (!Guid.TryParse(goalId, out var id))
         {
             return string.Empty;
         }
 
-        return Convert.ToBase64String(DuplicateSearchWorkbook.Build(duplicate.Rows));
+        var search = duplicates.FirstOrDefault(x => x.GoalId == id);
+        if (search is not { Ready: true } || search.Rows.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return Convert.ToBase64String(DuplicateSearchWorkbook.Build(search.Rows));
     }
+
+    [Microsoft.JSInterop.JSInvokable]
+    public string BuildPacketXlsx(string goalId)
+    {
+        if (!Guid.TryParse(goalId, out var id))
+        {
+            return string.Empty;
+        }
+
+        var search = duplicates.FirstOrDefault(x => x.GoalId == id);
+        var lookup = search is null ? null : Lookup(search);
+        if (lookup is not { Found.Count: > 0 })
+        {
+            return string.Empty;
+        }
+
+        var rows = lookup.Found
+            .Select(x => new DuplicateSearchRow
+            {
+                Description = x.Description,
+                Uin = x.Uin,
+                Name = x.Name,
+                WeightCt = x.WeightCt,
+            })
+            .ToList();
+        return Convert.ToBase64String(DuplicateSearchWorkbook.Build(rows, "Пакеты"));
+    }
+
+    private string PacketQuery(Guid goalId) => packetQuery.GetValueOrDefault(goalId) ?? "";
+
+    private void SetPacketQuery(Guid goalId, ChangeEventArgs change) =>
+        packetQuery[goalId] = change.Value?.ToString() ?? "";
+
+    private PacketLookup? Lookup(DuplicateSearchView search) =>
+        search.Ready ? DuplicateSearchPackets.Find(search.Packets, PacketQuery(search.GoalId)) : null;
 
     private static string DuplicateKeyLabel(string key) => key switch
     {

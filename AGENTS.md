@@ -38,7 +38,7 @@
 - PartialSuccess: обработать все `success[]` и все `failure[]`.
 - Масса: карат × 20000, `CTM`.
 - SendBatch / SendGetBatch режутся по `giis_method.MaxObjects` (**50**). LoadLot на контуре сейчас SendBatch по 30 — число SOAP-пачек может отличаться.
-- Не дублировать Send, если `messageId` уже есть. Счётчик попыток к Send не относится.
+- Не дублировать Send, если `messageId` уже есть. Счётчик попыток к Send не относится. Ошибка Send без `messageId` не возвращает запрос в `New`.
 
 ## LotLoad
 

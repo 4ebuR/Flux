@@ -31,6 +31,52 @@ public class DuplicateSearchRowsTests
     {
         Assert.Equal("SET1_set.xlsx", DuplicateSearchSnapshot.FileNameFor("setId", "SET1"));
         Assert.Equal("UIN1.xlsx", DuplicateSearchSnapshot.FileNameFor("uin", "UIN1"));
+        Assert.Equal("SET1_set_packets.xlsx", DuplicateSearchSnapshot.PacketFileNameFor("setId", "SET1"));
+        Assert.Equal("UIN1_packets.xlsx", DuplicateSearchSnapshot.PacketFileNameFor("uin", "UIN1"));
+    }
+
+    [Fact]
+    public void Find_KeepsTypedOrderAndMarksDuplicates()
+    {
+        PacketLookup? lookup = DuplicateSearchPackets.Find(
+            [
+                new("1001", "B", "Второй", 20000),
+                new("1002", "C", "Один", 40000),
+                new("1001", "A", "Первый", 40000),
+                new("1003", "D", "Третий", 20000),
+            ],
+            " 1002, 1001 , ,1001, 1009 ");
+
+        Assert.NotNull(lookup);
+        Assert.Equal(["1002", "1001", "1001"], lookup.Found.Select(x => x.Description).ToArray());
+        Assert.Equal(["C", "A", "B"], lookup.Found.Select(x => x.Uin).ToArray());
+        Assert.False(lookup.Found[0].Duplicate);
+        Assert.True(lookup.Found[1].Duplicate);
+        Assert.Equal(2m, lookup.Found[0].WeightCt);
+        Assert.Equal(["1009"], lookup.Missing.ToArray());
+        Assert.Null(DuplicateSearchPackets.Find([], " , "));
+    }
+
+    [Fact]
+    public void Dismissed_RoundTripsInSnapshot()
+    {
+        var json = new DuplicateSearchSnapshot { Key = "uin", Value = "UIN1", Dismissed = true }.ToJson();
+        var snapshot = DuplicateSearchSnapshot.FromJson(json);
+        Assert.True(snapshot.Dismissed);
+        Assert.False(DuplicateSearchSnapshot.FromJson("{\"key\":\"uin\"}").Dismissed);
+    }
+}
+
+public class GiisDurationTextTests
+{
+    [Theory]
+    [InlineData(4.2, "4,2 с")]
+    [InlineData(45, "45 с")]
+    [InlineData(2509, "41 мин 49 с")]
+    [InlineData(3661, "1 ч 1 мин 1 с")]
+    public void Format_UsesSecondsThenMinutesThenHours(double seconds, string text)
+    {
+        Assert.Equal(text, GiisDurationText.Format(TimeSpan.FromSeconds(seconds)));
     }
 }
 

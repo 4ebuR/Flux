@@ -51,6 +51,8 @@ LotLoad|T1|SendBatch|packets:{sha256("P2")}     ← волна retry тольк�
 
 Check отдельного ключа не имеет: это продолжение того же `giis_request`.
 
+Send без `messageId` не повторяется: статус остаётся `Error`. Новый вызов — новая строка `giis_request`. Оператор может поставить `Stopped` кнопкой «Остановить», пока запрос ещё `New`, `SentToProxy` или `Processing`. Тогда и шаг плана становится `Failed`, чтобы поиск дубликатов не ждал его бесконечно.
+
 Колонки `SourceDocument` и `RequestId` на `giis_request` — разборные части того же ключа (поиск, диагностика). Сам UNIQUE — на полной строке `IdempotencyKey`.
 
 После архива ключ исчезает из горячей таблицы. Повторный Send того же лота всё равно закрыт `inbound_registry`.
@@ -125,9 +127,9 @@ Planner **не** перечитывает состав лота из CADAS на 
 { "uin": "INP_ПАРТИИ", "relation": "child", "page": 1, "size": 100 }
 ```
 
-В XML: `UIN_INP`, затем `<type><child/></type>` или `<type><parent/></type>`, затем `page` и `size`, если они заданы.
+В XML: `UIN_INP`, затем `<type><child>1</child></type>` или `<type><parent>1</parent></type>`, затем `page` и `size`, если они заданы. Пустой тег направления не отправляется: в описании метода это признак `true`, в примере apidoc стоит `1`.
 
-Поиск дубликатов (`GoalType = DuplicateSearch`) сам ставит эти запросы. Ключ `setId`: сначала `SendGetBatch` с `setID`, страницами по 500, пока не прочитан `pages`. Из каждого `result` берётся прямой `UIN_INP` вложенной партии. По каждому такому ИНП — `SendGetBatchHierarchy` с `child`, размер 500 и все страницы. Ключ `uin` — сразу иерархия этой партии, без ведомости. Дубликат — один и тот же `description` больше одного раза среди детей. Файл `{setId}_set.xlsx` или `{uin}.xlsx`. В ГИИС ничего не регистрируется.
+Поиск дубликатов (`GoalType = DuplicateSearch`) сам ставит эти запросы. Ключ `setId`: сначала `SendGetBatch` с `setID`, страницами по 500, пока не прочитан `pages`. Из каждого `result` берётся прямой `UIN_INP` вложенной партии. По каждому такому ИНП — `SendGetBatchHierarchy` с `child`, размер 500 и все страницы. Ключ `uin` — сразу иерархия этой партии, без ведомости. Дубликат — один и тот же `description` больше одного раза среди детей. Файл `{setId}_set.xlsx` или `{uin}.xlsx`. Поле номеров на готовой карточке ищет эти `description` среди детей иерархии, уже лежащих в `ObservedResultJson`. Пустое поле оставляет таблицу дубликатов. Введённые номера, через запятую, заменяют её таблицей совпадений; номер, который есть больше одного раза, в этой таблице подсвечен. Файл совпадений `{setId}_set_packets.xlsx` или `{uin}_packets.xlsx`. В ГИИС ничего не регистрируется.
 
 Волна SendBatch (только то, что в этой пачке, не весь лот):
 
@@ -177,7 +179,7 @@ GetBatch одной партии:
 }
 ```
 
-Снимок поиска дубликатов в `TargetParamsJson` цели `DuplicateSearch`: `key` (`uin` или `setId`), `value`, `ready`, `rows` (`description`, `uin`, `name`, `weightCt`).
+Снимок поиска дубликатов в `TargetParamsJson` цели `DuplicateSearch`: `key` (`uin` или `setId`), `value`, `ready`, `dismissed`, `rows` (`description`, `uin`, `name`, `weightCt`). `dismissed` — оператор убрал карточку с экрана, цель в базе остаётся. Пока задача выполняется, «Убрать» недоступно. Файл Excel предлагается только если в `rows` есть строки.
 
 SendBatch:
 

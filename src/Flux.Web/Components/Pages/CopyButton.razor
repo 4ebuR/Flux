@@ -1,12 +1,22 @@
+@implements IDisposable
 @inject IJSRuntime Js
 
 @if (!string.IsNullOrEmpty(Text))
 {
-    <button type="button" class="icon copy" title="Копировать" aria-label="Копировать" @onclick="Copy" @onclick:stopPropagation="true">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <rect x="6" y="6" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-            <path d="M10 6V3.5A1.5 1.5 0 0 0 8.5 2h-5A1.5 1.5 0 0 0 2 3.5v5A1.5 1.5 0 0 0 3.5 10H6" fill="none" stroke="currentColor" stroke-width="1.5" />
-        </svg>
+    <button type="button" class="icon copy @(copied ? "copied" : null)" title="@Title" aria-label="@Title" @onclick="Copy" @onclick:stopPropagation="true">
+        @if (copied)
+        {
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path d="M3.2 8.2l3 3.1 6.6-6.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+        }
+        else
+        {
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <rect x="6" y="6" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                <path d="M10 6V3.5A1.5 1.5 0 0 0 8.5 2h-5A1.5 1.5 0 0 0 2 3.5v5A1.5 1.5 0 0 0 3.5 10H6" fill="none" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+        }
     </button>
 }
 
@@ -14,11 +24,46 @@
     [Parameter]
     public string? Text { get; set; }
 
+    private bool copied;
+    private int ticket;
+    private bool disposed;
+    private string Title => copied ? "Скопировано" : "Копировать";
+
     private async Task Copy()
     {
-        if (!string.IsNullOrEmpty(Text))
+        if (string.IsNullOrEmpty(Text))
+        {
+            return;
+        }
+
+        try
         {
             await Js.InvokeVoidAsync("fluxCopy", Text);
         }
+        catch (JSException)
+        {
+            return;
+        }
+
+        copied = true;
+        var mine = ++ticket;
+        StateHasChanged();
+        try
+        {
+            await Task.Delay(1200);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        if (disposed || mine != ticket)
+        {
+            return;
+        }
+
+        copied = false;
     }
+
+    public void Dispose() => disposed = true;
 }
