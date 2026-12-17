@@ -1,6 +1,5 @@
-using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using Flux.Application;
 using Flux.Domain;
 
 namespace Flux.Application.Giis;
@@ -10,13 +9,6 @@ namespace Flux.Application.Giis;
 /// </summary>
 public sealed class DuplicateSearchSnapshot
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
     /// <summary>uin или setId.</summary>
     public string Key { get; set; } = "uin";
 
@@ -68,7 +60,7 @@ public sealed class DuplicateSearchSnapshot
     }
 
     /// <summary>JSON снимка.</summary>
-    public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
+    public string ToJson() => JsonSerializer.Serialize(this, FluxJson.CamelCase);
 
     /// <summary>Снимок из JSON цели.</summary>
     public static DuplicateSearchSnapshot FromJson(string? json)
@@ -78,7 +70,7 @@ public sealed class DuplicateSearchSnapshot
             return new DuplicateSearchSnapshot();
         }
 
-        return JsonSerializer.Deserialize<DuplicateSearchSnapshot>(json, JsonOptions)
+        return JsonSerializer.Deserialize<DuplicateSearchSnapshot>(json, FluxJson.CamelCase)
                ?? new DuplicateSearchSnapshot();
     }
 }

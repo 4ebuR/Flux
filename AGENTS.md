@@ -28,6 +28,7 @@
 - Новая бизнес-операция = новый `IGoalPlanner` (+ адаптер метода/поставщика при необходимости).
 - Ядро (`BusinessGoal`, `PlanStep`, `GiisRequest`, workers) не заточено под одну цель; **сейчас в работе LotLoad и чтение «Поиск дубликатов»**. Другой Planner не начинать без явной команды заказчика.
 - Имена таблиц CADAS не протекают в `Flux.Domain`.
+- JSON в FluxDb писать через `FluxJson`. Кириллица остаётся буквами. `JsonSerializer.Serialize` без `JavaScriptEncoder.UnsafeRelaxedJsonEscaping` не вызывать.
 
 ## ГИИС
 

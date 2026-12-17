@@ -1,5 +1,5 @@
-using System.Text.Encodings.Web;
 using System.Text.Json;
+using Flux.Application;
 using Flux.Application.Ports;
 using Flux.Domain;
 using Flux.Domain.Entities;
@@ -21,11 +21,6 @@ public sealed class LotLoadPlanner(
 {
     /// <inheritdoc />
     public string GoalType => GoalTypes.LotLoad;
-
-    private static readonly JsonSerializerOptions PlannedJson = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
 
     /// <inheritdoc />
     public async Task ProgressAsync(BusinessGoal goal, CancellationToken cancellationToken = default)
@@ -234,7 +229,7 @@ public sealed class LotLoadPlanner(
                 currency = options.Currency,
                 rateVat = options.RateVat,
             }).ToArray(),
-        }, PlannedJson);
+        }, FluxJson.Options);
         var step = NewStep(stepId, goal.Id, wave, GiisMethodPair.SendBatch, planned, requestId, now);
         var request = NewRequest(
             requestId,
@@ -490,7 +485,7 @@ public sealed class LotLoadPlanner(
         };
 
     private static string JsonUin(string uin) =>
-        JsonSerializer.Serialize(new { uin });
+        JsonSerializer.Serialize(new { uin }, FluxJson.Options);
 
     private static IEnumerable<List<T>> Chunk<T>(IReadOnlyList<T> items, int size)
     {

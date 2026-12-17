@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Flux.Application;
 using Flux.Application.Giis;
 using Flux.Application.Ports;
 using Flux.Domain;
@@ -171,7 +172,7 @@ public sealed class SenderWorker(
         bool isFatal)
     {
         request.ErrorCode = code;
-        request.ErrorInfoJson = JsonSerializer.Serialize(new { message, isFatal });
+        request.ErrorInfoJson = JsonSerializer.Serialize(new { message, isFatal }, FluxJson.Options);
         request.UpdatedAt = now;
         request.Status = GiisRequestStatus.Error;
         request.NextCheckAt = null;

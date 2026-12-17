@@ -53,7 +53,7 @@
                     <select @bind="methodName" @bind:after="OnMethodChanged">
                         @foreach (var item in ReadableMethods)
                         {
-                            <option value="@item.MethodName">@item.MethodName</option>
+                            <option value="@item.MethodName">@FormMethodLabel(item.MethodName)</option>
                         }
                         <option value="@DuplicateSearchTask.FormValue">Поиск дубликатов</option>
                     </select>
@@ -139,7 +139,7 @@
             {
                 <div class="dup-find">
                     <label class="field search">
-                        Номера пакетов
+                        Номера пакетов для поиска
                         <input value="@PacketQuery(search.GoalId)" @oninput="e => SetPacketQuery(search.GoalId, e)" placeholder="через запятую" />
                     </label>
                 </div>
@@ -935,6 +935,13 @@
             return [];
         }
     }
+
+    private static string FormMethodLabel(string method) => method switch
+    {
+        GiisMethodPair.SendGetBatch => "Получить данные по партии",
+        GiisMethodPair.SendGetBatchHierarchy => "Получить данные по иерархии партии",
+        _ => method,
+    };
 
     private static string RelationLabel(string relation) => relation switch
     {

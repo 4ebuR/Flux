@@ -96,17 +96,19 @@ public sealed record GiisCheckResult(
     int? Pages = null);
 
 /// <summary>
-/// Краткие сведения одной партии из result. Вложенные списки сюда не входят.
+/// Одна партия из прямого result. Поля result лежат в Fields, вложенные блоки не подняты наверх.
 /// </summary>
 /// <param name="Uin">Прямой UIN_INP партии.</param>
 /// <param name="Name">Прямой name.</param>
 /// <param name="Description">Прямой description, номер пакета, если его заполнили при регистрации.</param>
 /// <param name="Weight">Прямой элемент weight: вес готового камня, единицы ГИИС. Не weightRaw ведомости.</param>
+/// <param name="Fields">Все прямые элементы result. Вложенный элемент — объект, повтор имени — массив.</param>
 public sealed record GiisBatchBrief(
     string Uin,
     string? Name,
     string? Description,
-    long? Weight);
+    long? Weight,
+    IReadOnlyDictionary<string, object?>? Fields = null);
 
 /// <summary>
 /// Результат по одному объекту внутри пакетной операции GIIS.

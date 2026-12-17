@@ -151,6 +151,12 @@ public class GiisCheckXmlParserTests
         Assert.Equal(40000, result.Batches[0].Weight);
         Assert.Equal("1001", result.Batches[0].Description);
         Assert.Equal("Второй", result.Batches[1].Name);
+        var fields = result.Batches[0].Fields;
+        Assert.NotNull(fields);
+        var gemstone = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(fields["batchGemstone"]);
+        Assert.Equal(999999L, gemstone["weightRaw"]);
+        var metal = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(fields["metalList"]);
+        Assert.Equal(1L, metal["weight"]);
     }
 
     [Fact]

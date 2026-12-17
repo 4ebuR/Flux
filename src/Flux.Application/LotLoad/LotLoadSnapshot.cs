@@ -1,6 +1,5 @@
-using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using Flux.Application;
 
 namespace Flux.Application.LotLoad;
 
@@ -9,14 +8,6 @@ namespace Flux.Application.LotLoad;
 /// </summary>
 public sealed class LotLoadSnapshot
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        WriteIndented = false,
-    };
-
     /// <summary>TaskGuid поставщика.</summary>
     public string TaskGuid { get; set; } = string.Empty;
 
@@ -76,7 +67,7 @@ public sealed class LotLoadSnapshot
     public string ToJson()
     {
         TrimText();
-        return JsonSerializer.Serialize(this, JsonOptions);
+        return JsonSerializer.Serialize(this, FluxJson.CamelCase);
     }
 
     private void TrimText()
@@ -97,7 +88,7 @@ public sealed class LotLoadSnapshot
             return new LotLoadSnapshot();
         }
 
-        return JsonSerializer.Deserialize<LotLoadSnapshot>(json, JsonOptions)
+        return JsonSerializer.Deserialize<LotLoadSnapshot>(json, FluxJson.CamelCase)
                ?? new LotLoadSnapshot();
     }
 }

@@ -57,13 +57,27 @@ public class GiisRequestCheckMapperTests
             null,
             null,
             null,
-            [new GiisBatchBrief("A", "имя", "1001", 40000), new GiisBatchBrief("B", "имя", "1001", 20000)],
+            [
+                new GiisBatchBrief("A", "имя", "1001", 40000, new Dictionary<string, object?>
+                {
+                    ["UIN_INP"] = "A",
+                    ["name"] = "имя",
+                    ["description"] = "1001",
+                    ["weight"] = 40000L,
+                    ["batchGemstone"] = new Dictionary<string, object?> { ["weightRaw"] = 999999L },
+                }),
+                new GiisBatchBrief("B", "имя", "1001", 20000),
+            ],
             1,
             2);
 
         Assert.Equal(GiisRequestStatus.Success, GiisRequestCheckMapper.ToStatus(check));
         var json = GiisRequestCheckMapper.ToObservedResultJson(check);
         Assert.Contains("1001", json, StringComparison.Ordinal);
+        Assert.Contains("имя", json, StringComparison.Ordinal);
+        Assert.Contains("batchGemstone", json, StringComparison.Ordinal);
+        Assert.Contains("\"UIN_INP\":\"A\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\u", json, StringComparison.Ordinal);
         Assert.Contains("\"pages\":2", json, StringComparison.Ordinal);
         Assert.Contains("\"weight\":40000", json, StringComparison.Ordinal);
     }

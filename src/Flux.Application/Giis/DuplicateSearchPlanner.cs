@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Flux.Application;
 using Flux.Application.Ports;
 using Flux.Domain;
 using Flux.Domain.Entities;
@@ -179,7 +180,7 @@ public sealed class DuplicateSearchPlanner(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var planned = JsonSerializer.Serialize(new { setId, page, size = DuplicateSearchTask.PageSize });
+        var planned = JsonSerializer.Serialize(new { setId, page, size = DuplicateSearchTask.PageSize }, FluxJson.Options);
         return EnqueueAsync(
             goal,
             GiisMethodPair.SendGetBatch,
@@ -205,7 +206,7 @@ public sealed class DuplicateSearchPlanner(
             relation = DuplicateSearchTask.Relation,
             page,
             size = DuplicateSearchTask.PageSize,
-        });
+        }, FluxJson.Options);
         return EnqueueAsync(
             goal,
             GiisMethodPair.SendGetBatchHierarchy,

@@ -26,14 +26,10 @@ public static class DuplicateSearchObserved
             {
                 foreach (var item in list.EnumerateArray())
                 {
-                    var uin = item.TryGetProperty("uin", out var uinEl) ? uinEl.GetString() ?? string.Empty : string.Empty;
-                    var name = item.TryGetProperty("name", out var nameEl) ? nameEl.GetString() ?? string.Empty : string.Empty;
-                    var description = item.TryGetProperty("description", out var descriptionEl)
-                        ? descriptionEl.GetString() ?? string.Empty
-                        : string.Empty;
-                    long? weight = item.TryGetProperty("weight", out var weightEl) && weightEl.TryGetInt64(out var stone)
-                        ? stone
-                        : null;
+                    var uin = Text(item, "UIN_INP") ?? Text(item, "uin") ?? string.Empty;
+                    var name = Text(item, "name") ?? string.Empty;
+                    var description = Text(item, "description") ?? string.Empty;
+                    var weight = Whole(item, "weight");
                     batches.Add(new DuplicateCandidate(description, uin, name, weight));
                 }
             }
@@ -44,6 +40,39 @@ public static class DuplicateSearchObserved
         {
             return (1, []);
         }
+    }
+
+    private static string? Text(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out var value))
+        {
+            return null;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Number => value.GetRawText(),
+            _ => null,
+        };
+    }
+
+    private static long? Whole(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number))
+        {
+            return number;
+        }
+
+        return value.ValueKind == JsonValueKind.String
+            && long.TryParse(value.GetString(), out var parsed)
+            ? parsed
+            : null;
     }
 }
 

@@ -91,7 +91,12 @@ public static class GiisCheckXmlParser
                 weight = parsed;
             }
 
-            batches.Add(new GiisBatchBrief(uin, Direct(result, "name"), Direct(result, "description"), weight));
+            batches.Add(new GiisBatchBrief(
+                uin,
+                Direct(result, "name"),
+                Direct(result, "description"),
+                weight,
+                ReadFields(result)));
         }
 
         var page = ReadInt(Direct(responseData, "page"));
@@ -142,7 +147,7 @@ public static class GiisCheckXmlParser
 
         IReadOnlyList<GiisBatchBrief>? batches = string.IsNullOrWhiteSpace(uin)
             ? null
-            : [new GiisBatchBrief(uin, Direct(result, "name"), Direct(result, "description"), weightRaw)];
+            : [new GiisBatchBrief(uin, Direct(result, "name"), Direct(result, "description"), weightRaw, ReadFields(result))];
         return new GiisCheckResult(
             status,
             IsPending: false,
@@ -154,6 +159,49 @@ public static class GiisCheckXmlParser
             ErrorMessage: null,
             weightRaw,
             batches);
+    }
+
+    /// <summary>Прямые дети result. Текст — строка или целое, вложенный тег — объект.</summary>
+    private static Dictionary<string, object?>? ReadFields(XElement result)
+    {
+        var fields = ReadObject(result);
+        return fields.Count == 0 ? null : fields;
+    }
+
+    private static Dictionary<string, object?> ReadObject(XElement parent)
+    {
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var group in parent.Elements().GroupBy(e => e.Name.LocalName))
+        {
+            var values = group.Select(ReadValue).Where(v => v is not null).ToList();
+            if (values.Count == 0)
+            {
+                continue;
+            }
+
+            fields[group.Key] = values.Count == 1 ? values[0] : values;
+        }
+
+        return fields;
+    }
+
+    private static object? ReadValue(XElement element)
+    {
+        if (element.Elements().Any())
+        {
+            var nested = ReadObject(element);
+            return nested.Count == 0 ? null : nested;
+        }
+
+        var text = element.Value.Trim();
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        return long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var number)
+            ? number
+            : text;
     }
 
     private static string? Direct(XElement parent, string localName) =>

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using Flux.Application;
 using Flux.Application.Ports;
 using Flux.Domain;
 using Flux.Domain.Enums;
@@ -12,11 +12,6 @@ namespace Flux.Application.Giis;
 /// </summary>
 public static class GiisRequestCheckMapper
 {
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     /// <summary>Статус транспорта после Check.</summary>
     public static GiisRequestStatus ToStatus(GiisCheckResult check)
     {
@@ -73,14 +68,8 @@ public static class GiisRequestCheckMapper
                 weightRaw = check.WeightRaw,
                 page = check.Page,
                 pages = check.Pages,
-                batches = check.Batches?.Select(x => new
-                {
-                    uin = x.Uin,
-                    name = x.Name,
-                    description = x.Description,
-                    weight = x.Weight,
-                }).ToArray(),
-            }, Json);
+                batches = check.Batches?.Select(BatchJson).ToArray(),
+            }, FluxJson.Options);
         }
 
         if (check.WeightRaw.HasValue && check.Success.Count == 0 && check.Failure.Count == 0)
@@ -89,13 +78,24 @@ public static class GiisRequestCheckMapper
             {
                 weightCt = GiisMass.ToCarats(check.WeightRaw.Value),
                 weightRaw = check.WeightRaw.Value,
-            });
+            }, FluxJson.Options);
         }
 
         return JsonSerializer.Serialize(new
         {
             success = check.Success.Select(x => new { index = x.Index, inp = x.Inp, message = x.Message }).ToArray(),
             failure = check.Failure.Select(x => new { index = x.Index, inp = x.Inp, message = x.Message }).ToArray(),
-        });
+        }, FluxJson.Options);
     }
+
+    private static object BatchJson(GiisBatchBrief batch) =>
+        batch.Fields is { Count: > 0 }
+            ? batch.Fields
+            : new
+            {
+                uin = batch.Uin,
+                name = batch.Name,
+                description = batch.Description,
+                weight = batch.Weight,
+            };
 }

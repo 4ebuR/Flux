@@ -4,6 +4,8 @@
 
 Typed C# DTO всё равно есть в коде. JSON — форма хранения, не «логика в строке».
 
+Сериализация — `FluxJson` (`JavaScriptEncoder.UnsafeRelaxedJsonEscaping`). Наименование и номер пакета хранятся кириллицей. Кодировщик по умолчанию заменяет «К» на `\u041A`, так не писать.
+
 ---
 
 ## IdempotencyKey
@@ -167,14 +169,20 @@ GetBatch одной партии:
 { "weightCt": 12.34, "weightRaw": 246800 }
 ```
 
-Список партий `CheckGetBatch` и дети `CheckGetBatchHierarchy`. В `batches.weight` — прямой элемент `weight`, вес готового камня в единицах ГИИС. `weightRaw` внутри `batchGemstone` — вес родительской ведомости, в этот список не берётся. `pages` — сколько страниц ещё запросить.
+Список партий `CheckGetBatch` и дети `CheckGetBatchHierarchy`. В каждый элемент `batches` попадают все прямые поля `result`. Вложенный блок остаётся объектом: `batchGemstone.weightRaw` — вес ведомости, прямой `weight` — вес готового камня. `pages` — сколько страниц ещё запросить. Старый разбор с полем `uin` вместо `UIN_INP` тоже читается.
 
 ```json
 {
   "page": 1,
   "pages": 2,
   "batches": [
-    { "uin": "INP", "name": "наименование", "description": "номер пакета", "weight": 40000 }
+    {
+      "UIN_INP": "INP",
+      "name": "наименование",
+      "description": "номер пакета",
+      "weight": 40000,
+      "batchGemstone": { "type": "DIAMOND", "weightRaw": 999999 }
+    }
   ]
 }
 ```
