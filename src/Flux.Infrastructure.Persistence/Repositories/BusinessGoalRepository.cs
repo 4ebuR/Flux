@@ -39,6 +39,7 @@ public sealed class BusinessGoalRepository(FluxDbContext db) : IBusinessGoalRepo
         int take,
         CancellationToken cancellationToken = default) =>
         await db.BusinessGoals
+            .AsNoTracking()
             .Where(x => x.GoalType == goalType)
             .OrderByDescending(x => x.CreatedAt)
             .Take(take)

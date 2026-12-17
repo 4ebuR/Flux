@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Flux.Application;
 using Flux.Application.Giis;
 using Flux.Application.Ports;
 using Flux.Domain;
@@ -79,7 +80,7 @@ public sealed class CheckWorker(
         {
             request.Status = GiisRequestStatus.Error;
             request.ErrorCode = "no_message_id";
-            request.ErrorInfoJson = JsonSerializer.Serialize(new { message = "Check без messageId" });
+            request.ErrorInfoJson = JsonSerializer.Serialize(new { message = "Check без messageId" }, FluxJson.Options);
             request.NextCheckAt = null;
             await PersistAsync(
                 request,
@@ -101,7 +102,7 @@ public sealed class CheckWorker(
         {
             request.Status = GiisRequestStatus.Error;
             request.ErrorCode = "unknown_method";
-            request.ErrorInfoJson = JsonSerializer.Serialize(new { message = ex.Message });
+            request.ErrorInfoJson = JsonSerializer.Serialize(new { message = ex.Message }, FluxJson.Options);
             request.NextCheckAt = null;
             await PersistAsync(
                 request,
@@ -153,7 +154,7 @@ public sealed class CheckWorker(
             : null;
         request.ErrorInfoJson = checkMessage is null || status is not (GiisRequestStatus.Error or GiisRequestStatus.PartialSuccess)
             ? null
-            : JsonSerializer.Serialize(new { message = checkMessage, isFatal = check.IsFatal });
+            : JsonSerializer.Serialize(new { message = checkMessage, isFatal = check.IsFatal }, FluxJson.Options);
         request.NextCheckAt = status is GiisRequestStatus.SentToProxy or GiisRequestStatus.Processing
             ? request.NextCheckAt
             : null;
@@ -202,7 +203,7 @@ public sealed class CheckWorker(
         {
             message = "Лимит Check: 100 попыток или 24 часа.",
             attempts = request.CheckAttemptCount,
-        });
+        }, FluxJson.Options);
         request.NextCheckAt = null;
         request.UpdatedAt = now;
     }

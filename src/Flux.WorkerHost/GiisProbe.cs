@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Flux.Application;
 using Flux.Application.Ports;
 using Flux.Domain;
 using Flux.Infrastructure.Giis;
@@ -56,7 +57,7 @@ internal static class GiisProbe
     {
         var proxy = services.GetRequiredService<IGiisProxyClient>();
         var payload = services.GetRequiredService<IGiisPayloadBuilder>();
-        var planned = JsonSerializer.Serialize(new { uin });
+        var planned = JsonSerializer.Serialize(new { uin }, FluxJson.Options);
         var inner = payload.BuildRequestXml(GiisMethodPair.SendGetBatch, planned);
         var send = await proxy.SendAsync(new GiisSendRequest(GiisMethodPair.SendGetBatch, inner));
         if (send.MessageId is not { } messageId)

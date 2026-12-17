@@ -1,5 +1,5 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using Flux.Application;
 using Flux.Application.Ports;
 using Flux.Domain;
 using Flux.Domain.Entities;
@@ -18,11 +18,6 @@ public sealed class GiisReadInquiry(
     IUnitOfWork uow,
     IClock clock)
 {
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     /// <summary>Ставит один запрос чтения в очередь Sender.</summary>
     public async Task SubmitAsync(
         string methodName,
@@ -78,7 +73,7 @@ public sealed class GiisReadInquiry(
             payload["size"] = size;
         }
 
-        var planned = JsonSerializer.Serialize(payload, Json);
+        var planned = JsonSerializer.Serialize(payload, FluxJson.Options);
         var now = clock.UtcNow;
         var goalId = Guid.NewGuid();
         var stepId = Guid.NewGuid();
@@ -389,7 +384,7 @@ public sealed class GiisReadInquiry(
         request.Status = GiisRequestStatus.Stopped;
         request.NextCheckAt = null;
         request.ErrorCode = "stopped";
-        request.ErrorInfoJson = JsonSerializer.Serialize(new { message = "Остановлено оператором." });
+        request.ErrorInfoJson = JsonSerializer.Serialize(new { message = "Остановлено оператором." }, FluxJson.Options);
         request.UpdatedAt = now;
         if (request.PlanStepId is { } stepId)
         {
