@@ -26,6 +26,13 @@ public interface IBusinessGoalRepository
         int take,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Цели одного типа и статуса, старые сначала.</summary>
+    Task<IReadOnlyList<BusinessGoal>> ListByTypeAndStatusAsync(
+        string goalType,
+        BusinessGoalStatus status,
+        int take,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Обновляет существующую цель.</summary>
     Task UpdateAsync(BusinessGoal goal, CancellationToken cancellationToken = default);
 }

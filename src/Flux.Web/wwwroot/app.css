@@ -189,6 +189,16 @@ button.counter.active { background: #d7ebff; border-color: #d7ebff; }
 
 .table-card { padding: 0; overflow: auto; }
 
+.dup-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 16px 0;
+}
+
+.dup-note { margin: 0 16px 16px; }
+
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 
 th, td {

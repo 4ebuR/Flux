@@ -77,7 +77,10 @@ public sealed record GiisCheckRequest(string MethodName, Guid MessageId);
 /// <param name="Failure">Объекты с ошибками. Разбираем все, не останавливаемся на первом.</param>
 /// <param name="ErrorCode">Код общей ошибки ResponseData.error.</param>
 /// <param name="ErrorMessage">Текст общей ошибки.</param>
-/// <param name="WeightRaw">Масса из CheckGetBatch (единицы ГИИС), если есть.</param>
+/// <param name="WeightRaw">Масса из CheckGetBatch (единицы ГИИС), если партия одна.</param>
+/// <param name="Batches">Партии из result CheckGetBatch или CheckGetBatchHierarchy.</param>
+/// <param name="Page">Запрошенная страница, если она есть в ответе.</param>
+/// <param name="Pages">Число страниц, элемент pages.</param>
 public sealed record GiisCheckResult(
     string? GiisStatus,
     bool IsPending,
@@ -87,7 +90,23 @@ public sealed record GiisCheckResult(
     IReadOnlyList<GiisObjectResult> Failure,
     string? ErrorCode,
     string? ErrorMessage,
-    long? WeightRaw);
+    long? WeightRaw,
+    IReadOnlyList<GiisBatchBrief>? Batches = null,
+    int? Page = null,
+    int? Pages = null);
+
+/// <summary>
+/// Краткие сведения одной партии из result. Вложенные списки сюда не входят.
+/// </summary>
+/// <param name="Uin">Прямой UIN_INP партии.</param>
+/// <param name="Name">Прямой name.</param>
+/// <param name="Description">Прямой description, номер пакета, если его заполнили при регистрации.</param>
+/// <param name="Weight">Прямой элемент weight: вес готового камня, единицы ГИИС. Не weightRaw ведомости.</param>
+public sealed record GiisBatchBrief(
+    string Uin,
+    string? Name,
+    string? Description,
+    long? Weight);
 
 /// <summary>
 /// Результат по одному объекту внутри пакетной операции GIIS.

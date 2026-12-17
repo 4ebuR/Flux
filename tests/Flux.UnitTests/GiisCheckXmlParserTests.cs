@@ -117,4 +117,56 @@ public class GiisCheckXmlParserTests
         Assert.False(result.IsPending);
         Assert.True(result.IsFatal);
     }
+
+    [Fact]
+    public void Hierarchy_ReadsChildrenPagesAndIgnoresNestedWeight()
+    {
+        var xml = """
+            <ResponseData>
+              <status>PREPARED</status>
+              <result>
+                <UIN_INP>A</UIN_INP>
+                <name>Первый</name>
+                <description>1001</description>
+                <weight>40000</weight>
+                <metalList><weight>1</weight></metalList>
+                <batchGemstone><weightRaw>999999</weightRaw></batchGemstone>
+              </result>
+              <result>
+                <UIN_INP>B</UIN_INP>
+                <name>Второй</name>
+                <description>1002</description>
+                <weight>20000</weight>
+              </result>
+              <page>1</page>
+              <pages>2</pages>
+            </ResponseData>
+            """;
+
+        var result = GiisCheckXmlParser.Parse("CheckGetBatchHierarchy", xml);
+        Assert.False(result.IsPending);
+        Assert.Null(result.WeightRaw);
+        Assert.Equal(2, result.Pages);
+        Assert.Equal(2, result.Batches!.Count);
+        Assert.Equal(40000, result.Batches[0].Weight);
+        Assert.Equal("1001", result.Batches[0].Description);
+        Assert.Equal("Второй", result.Batches[1].Name);
+    }
+
+    [Fact]
+    public void Hierarchy_EmptyPageIsTerminal()
+    {
+        var xml = """
+            <ResponseData>
+              <status>PREPARED</status>
+              <page>1</page>
+              <pages>1</pages>
+            </ResponseData>
+            """;
+
+        var result = GiisCheckXmlParser.Parse("CheckGetBatchHierarchy", xml);
+        Assert.False(result.IsPending);
+        Assert.Equal(1, result.Pages);
+        Assert.Empty(result.Batches!);
+    }
 }

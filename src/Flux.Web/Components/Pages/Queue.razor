@@ -55,6 +55,7 @@
                         {
                             <option value="@item.MethodName">@item.MethodName</option>
                         }
+                        <option value="@DuplicateSearchTask.FormValue">Поиск дубликатов</option>
                     </select>
                 </label>
                 @if (!HasRelation(methodName))
@@ -83,15 +84,22 @@
                     @(HasRelation(methodName) ? "ИНП партии" : "Значение")
                     <input @bind="keyValue" />
                 </label>
-            <label class="field narrow">
-                Номер страницы
-                <input @bind="pageText" />
-            </label>
-            <label class="field narrow">
-                Размер страницы
-                <input @bind="sizeText" placeholder="не обязательно" />
-            </label>
-        </div>
+                @if (!IsDuplicateSearch)
+                {
+                    <label class="field narrow">
+                        Номер страницы
+                        <input @bind="pageText" />
+                    </label>
+                    <label class="field narrow">
+                        Размер страницы
+                        <input @bind="sizeText" placeholder="не обязательно" />
+                    </label>
+                }
+            </div>
+            @if (IsDuplicateSearch)
+            {
+                <p class="hint">Чтение всех страниц. В ГИИС ничего не регистрируется.</p>
+            }
         <div class="actions">
             <button type="button" class="btn" @onclick="SubmitAsync" disabled="@busy">Отправить</button>
             <button type="button" class="btn ghost" @onclick="Clear">Очистить</button>
@@ -100,6 +108,58 @@
         {
             <div class="error">@formError</div>
         }
+        </div>
+    }
+
+    @if (duplicate is not null)
+    {
+        <div class="card table-card">
+            <div class="dup-head">
+                <div>
+                    <strong>Поиск дубликатов</strong>
+                    <p class="hint">@DuplicateKeyLabel(duplicate.Key) @duplicate.Value</p>
+                </div>
+                @if (duplicate.Ready)
+                {
+                    <button type="button" class="btn" @ref="saveXlsxButton" data-filename="@duplicate.FileName">Сохранить Excel</button>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(duplicate.Error))
+            {
+                <div class="error dup-note">@duplicate.Error</div>
+            }
+            else if (!duplicate.Ready)
+            {
+                <p class="hint dup-note">@duplicate.Progress</p>
+            }
+            else if (duplicate.Rows.Count == 0)
+            {
+                <p class="hint dup-note">Дубликатов нет.</p>
+            }
+            else
+            {
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Номер пакета</th>
+                            <th>ИНП</th>
+                            <th>Наименование</th>
+                            <th>Вес в каратах</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in duplicate.Rows)
+                        {
+                            <tr>
+                                <td>@item.Description</td>
+                                <td>@item.Uin</td>
+                                <td>@item.Name</td>
+                                <td>@Carats(item.WeightCt)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
         </div>
     }
 
@@ -428,6 +488,9 @@
     private string xmlSearch = "";
     private bool revealXml;
     private ElementReference saveXmlButton;
+    private ElementReference saveXlsxButton;
+    private DotNetObjectReference<Queue>? dotNet;
+    private DuplicateSearchView? duplicate;
     private PeriodicTimer? timer;
     private CancellationTokenSource? loop;
 
@@ -447,6 +510,11 @@
             await Js.InvokeVoidAsync("fluxPrepareSave", saveXmlButton);
         }
 
+        if (duplicate?.Ready == true && dotNet is not null)
+        {
+            await Js.InvokeVoidAsync("fluxPrepareXlsx", saveXlsxButton, dotNet);
+        }
+
         if (revealXml)
         {
             revealXml = false;
@@ -456,6 +524,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        dotNet = DotNetObjectReference.Create(this);
         await LoadCatalogAsync();
         var readable = ReadableMethods.Select(x => x.MethodName).ToList();
         if (readable.Count > 0 && !readable.Contains(methodName, StringComparer.Ordinal))
@@ -543,6 +612,7 @@
         var screen = await Inquiry.LoadAsync(CurrentFilter());
         counts = screen.Counts.ToDictionary(x => x.Key, x => x.Value);
         rows = screen.Rows.ToList();
+        duplicate = await Inquiry.LoadLatestDuplicateAsync();
         filterError = null;
         if (opened is not null)
         {
@@ -577,10 +647,17 @@
         busy = true;
         try
         {
-            int? page = ParseOptional(pageText, "Номер страницы");
-            int? size = ParseOptional(sizeText, "Размер страницы");
-            var key = HasRelation(methodName) ? relation : keyName;
-            await Inquiry.SubmitAsync(methodName, key, keyValue, page, size);
+            if (IsDuplicateSearch)
+            {
+                await Inquiry.StartDuplicateSearchAsync(keyName, keyValue);
+            }
+            else
+            {
+                int? page = ParseOptional(pageText, "Номер страницы");
+                int? size = ParseOptional(sizeText, "Размер страницы");
+                var key = HasRelation(methodName) ? relation : keyName;
+                await Inquiry.SubmitAsync(methodName, key, keyValue, page, size);
+            }
             keyValue = "";
             await ReloadAsync();
         }
@@ -735,6 +812,9 @@
         appliedTo = null;
         await ReloadAsync();
     }
+
+    private bool IsDuplicateSearch =>
+        string.Equals(methodName, DuplicateSearchTask.FormValue, StringComparison.Ordinal);
 
     private bool HasRelation(string name) => Relations(name).Count > 0;
 
@@ -997,11 +1077,32 @@
         _ => "",
     };
 
+    [Microsoft.JSInterop.JSInvokable]
+    public string BuildDuplicateXlsx()
+    {
+        if (duplicate is not { Ready: true })
+        {
+            return string.Empty;
+        }
+
+        return Convert.ToBase64String(DuplicateSearchWorkbook.Build(duplicate.Rows));
+    }
+
+    private static string DuplicateKeyLabel(string key) => key switch
+    {
+        "setId" => "ИНП партии комплектации",
+        _ => "УИН/ИНП партии",
+    };
+
+    private static string Carats(decimal weight) =>
+        weight.ToString("0.#####", System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
+
     public void Dispose()
     {
         loop?.Cancel();
         timer?.Dispose();
         loop?.Dispose();
         dbGate.Dispose();
+        dotNet?.Dispose();
     }
 }

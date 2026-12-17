@@ -1,3 +1,4 @@
+using Flux.Application.Giis;
 using Flux.Application.LotLoad;
 using Microsoft.Extensions.Configuration;
 using Flux.Application.Ports;
@@ -31,12 +32,15 @@ builder.Services.AddScoped<LotLoadInbound>();
 builder.Services.AddScoped<LotLoadOutbound>();
 builder.Services.AddScoped<LotLoadParentWatch>();
 builder.Services.AddScoped<IGoalPlanner, LotLoadPlanner>();
+builder.Services.AddScoped<DuplicateSearchPlanner>();
+builder.Services.AddScoped<DuplicateSearchProgress>();
 builder.Services.AddScoped<GoalProgress>();
 builder.Services.AddSingleton<INotificationSink, LoggingNotificationSink>();
 builder.Services.AddHostedService<HealthWorker>();
 builder.Services.AddHostedService<SenderWorker>();
 builder.Services.AddHostedService<CheckWorker>();
 builder.Services.AddHostedService<ArchiveWorker>();
+builder.Services.AddHostedService<DuplicateSearchWorker>();
 if (builder.Configuration.GetValue("Workers:EnableCadasWorkers", false))
 {
     builder.Services.AddHostedService<InboundWorker>();

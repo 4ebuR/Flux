@@ -127,6 +127,8 @@ Planner **не** перечитывает состав лота из CADAS на 
 
 В XML: `UIN_INP`, затем `<type><child/></type>` или `<type><parent/></type>`, затем `page` и `size`, если они заданы.
 
+Поиск дубликатов (`GoalType = DuplicateSearch`) сам ставит эти запросы. Ключ `setId`: сначала `SendGetBatch` с `setID`, страницами по 500, пока не прочитан `pages`. Из каждого `result` берётся прямой `UIN_INP` вложенной партии. По каждому такому ИНП — `SendGetBatchHierarchy` с `child`, размер 500 и все страницы. Ключ `uin` — сразу иерархия этой партии, без ведомости. Дубликат — один и тот же `description` больше одного раза среди детей. Файл `{setId}_set.xlsx` или `{uin}.xlsx`. В ГИИС ничего не регистрируется.
+
 Волна SendBatch (только то, что в этой пачке, не весь лот):
 
 ```json
@@ -157,11 +159,25 @@ Planner **не** перечитывает состав лота из CADAS на 
 
 Пишет Observe после терминального Check. Сырой XML остаётся в `giis_request.CheckResponseXml`. Planner XML не читает.
 
-GetBatch:
+GetBatch одной партии:
 
 ```json
-{ "weightCt": 12.34 }
+{ "weightCt": 12.34, "weightRaw": 246800 }
 ```
+
+Список партий `CheckGetBatch` и дети `CheckGetBatchHierarchy`. В `batches.weight` — прямой элемент `weight`, вес готового камня в единицах ГИИС. `weightRaw` внутри `batchGemstone` — вес родительской ведомости, в этот список не берётся. `pages` — сколько страниц ещё запросить.
+
+```json
+{
+  "page": 1,
+  "pages": 2,
+  "batches": [
+    { "uin": "INP", "name": "наименование", "description": "номер пакета", "weight": 40000 }
+  ]
+}
+```
+
+Снимок поиска дубликатов в `TargetParamsJson` цели `DuplicateSearch`: `key` (`uin` или `setId`), `value`, `ready`, `rows` (`description`, `uin`, `name`, `weightCt`).
 
 SendBatch:
 

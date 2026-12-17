@@ -46,6 +46,65 @@ window.fluxPrepareSave = (button) => {
   });
 };
 
+window.fluxPrepareXlsx = (button, dotnet) => {
+  if (!button || button.dataset.bound === "1") {
+    return;
+  }
+
+  button.dataset.bound = "1";
+  button.addEventListener("click", async () => {
+    const filename = button.dataset.filename || "duplicates.xlsx";
+    let handle = null;
+    if (window.showSaveFilePicker) {
+      try {
+        handle = await window.showSaveFilePicker({
+          suggestedName: filename,
+          types: [
+            {
+              description: "Excel",
+              accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] },
+            },
+          ],
+        });
+      } catch (error) {
+        if (error && error.name === "AbortError") {
+          return;
+        }
+      }
+    }
+
+    const base64 = await dotnet.invokeMethodAsync("BuildDuplicateXlsx");
+    if (!base64) {
+      return;
+    }
+
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+
+    if (handle) {
+      const writable = await handle.createWritable();
+      await writable.write(bytes);
+      await writable.close();
+      return;
+    }
+
+    const blob = new Blob([bytes], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  });
+};
+
 window.fluxRevealXml = () => {
   const mark = document.querySelector(".drawer pre mark");
   if (!mark) {
