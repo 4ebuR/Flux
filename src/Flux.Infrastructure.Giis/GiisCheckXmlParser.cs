@@ -59,9 +59,10 @@ public static class GiisCheckXmlParser
                 return Pending(status, responseXml);
             }
 
-            if (string.Equals(checkMethodName, "CheckGetBatch", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(checkMethodName, "CheckGetBatch", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(checkMethodName, "CheckGetBatchHierarchy", StringComparison.OrdinalIgnoreCase))
             {
-                return ParseGetBatch(status, responseData, responseXml);
+                return ParseBatchList(status, responseData, responseXml);
             }
 
             return ParseWriteBatch(status, responseData, responseXml);
@@ -72,7 +73,51 @@ public static class GiisCheckXmlParser
         }
     }
 
-    private static GiisCheckResult ParseGetBatch(string? status, XElement responseData, string responseXml)
+    private static GiisCheckResult ParseBatchList(string? status, XElement responseData, string responseXml)
+    {
+        var batches = new List<GiisBatchBrief>();
+        foreach (var result in responseData.Elements().Where(e => e.Name.LocalName == "result"))
+        {
+            var uin = Direct(result, "UIN_INP");
+            if (string.IsNullOrWhiteSpace(uin))
+            {
+                continue;
+            }
+
+            long? weight = null;
+            var weightText = Direct(result, "weight");
+            if (weightText is not null && long.TryParse(weightText, out var parsed))
+            {
+                weight = parsed;
+            }
+
+            batches.Add(new GiisBatchBrief(uin, Direct(result, "name"), Direct(result, "description"), weight));
+        }
+
+        var page = ReadInt(Direct(responseData, "page"));
+        var pages = ReadInt(Direct(responseData, "pages"));
+        if (batches.Count == 0 && pages is null)
+        {
+            return ParseSingleBatch(status, responseData, responseXml);
+        }
+
+        long? singleWeight = batches.Count == 1 ? batches[0].Weight : null;
+        return new GiisCheckResult(
+            status,
+            IsPending: false,
+            IsFatal: false,
+            responseXml,
+            [],
+            [],
+            ErrorCode: null,
+            ErrorMessage: null,
+            singleWeight,
+            batches,
+            page,
+            pages);
+    }
+
+    private static GiisCheckResult ParseSingleBatch(string? status, XElement responseData, string responseXml)
     {
         var result = responseData.Descendants()
             .FirstOrDefault(e => e.Name.LocalName == "result");
@@ -95,6 +140,9 @@ public static class GiisCheckXmlParser
             return Pending(status, responseXml);
         }
 
+        IReadOnlyList<GiisBatchBrief>? batches = string.IsNullOrWhiteSpace(uin)
+            ? null
+            : [new GiisBatchBrief(uin, Direct(result, "name"), Direct(result, "description"), weightRaw)];
         return new GiisCheckResult(
             status,
             IsPending: false,
@@ -104,8 +152,15 @@ public static class GiisCheckXmlParser
             [],
             ErrorCode: null,
             ErrorMessage: null,
-            weightRaw);
+            weightRaw,
+            batches);
     }
+
+    private static string? Direct(XElement parent, string localName) =>
+        parent.Elements().FirstOrDefault(e => e.Name.LocalName == localName)?.Value?.Trim();
+
+    private static int? ReadInt(string? text) =>
+        int.TryParse(text, out var number) && number > 0 ? number : null;
 
     private static GiisCheckResult ParseWriteBatch(string? status, XElement responseData, string responseXml)
     {

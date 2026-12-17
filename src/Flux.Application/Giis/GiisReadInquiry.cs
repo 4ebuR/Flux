@@ -245,6 +245,73 @@ public sealed class GiisReadInquiry(
         return errorInfoJson;
     }
 
+    /// <summary>Ставит поиск дубликатов. Первую страницу создаёт планировщик.</summary>
+    public async Task StartDuplicateSearchAsync(
+        string keyName,
+        string keyValue,
+        CancellationToken cancellationToken = default)
+    {
+        if (keyName is not ("uin" or "setId"))
+        {
+            throw new InvalidOperationException("Ключ поиска дубликатов: uin или setId.");
+        }
+
+        var value = keyValue.Trim();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new InvalidOperationException("Значение ключа пустое.");
+        }
+
+        if (value.Length > 120)
+        {
+            throw new InvalidOperationException("Значение ключа длиннее 120 символов.");
+        }
+
+        var now = clock.UtcNow;
+        var snapshot = new DuplicateSearchSnapshot
+        {
+            Key = keyName,
+            Value = value,
+            Progress = "Ожидает отправку.",
+        };
+        await goals.AddAsync(
+            new BusinessGoal
+            {
+                Id = Guid.NewGuid(),
+                GoalType = GoalTypes.DuplicateSearch,
+                Status = BusinessGoalStatus.Executing,
+                SourceDocument = value,
+                TargetParamsJson = snapshot.ToJson(),
+                CreatedAt = now,
+                UpdatedAt = now,
+            },
+            cancellationToken);
+        await uow.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Последний поиск дубликатов для блока на экране.</summary>
+    public async Task<DuplicateSearchView?> LoadLatestDuplicateAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var found = await goals.ListByGoalTypeAsync(GoalTypes.DuplicateSearch, 1, cancellationToken);
+        var goal = found.FirstOrDefault();
+        if (goal is null)
+        {
+            return null;
+        }
+
+        var snapshot = DuplicateSearchSnapshot.FromJson(goal.TargetParamsJson);
+        return new DuplicateSearchView(
+            goal.Id,
+            snapshot.Key,
+            snapshot.Value,
+            DuplicateSearchSnapshot.FileNameFor(snapshot.Key, snapshot.Value),
+            snapshot.Progress,
+            snapshot.Error,
+            snapshot.Ready,
+            snapshot.Rows);
+    }
+
     /// <summary>Сбои запроса для вкладки истории. Успех сюда не входит.</summary>
     public async Task<IReadOnlyList<GiisRequestErrorRow>> ListErrorsAsync(
         Guid gisRequestId,
@@ -286,6 +353,17 @@ public sealed record GiisRequestRow(
     string? CheckResponseXml,
     string? SendRequestXml,
     int CheckAttemptCount);
+
+/// <summary>Блок результата поиска дубликатов.</summary>
+public sealed record DuplicateSearchView(
+    Guid GoalId,
+    string Key,
+    string Value,
+    string FileName,
+    string? Progress,
+    string? Error,
+    bool Ready,
+    IReadOnlyList<DuplicateSearchRow> Rows);
 
 /// <summary>Одна строка истории сбоев.</summary>
 public sealed record GiisRequestErrorRow(

@@ -43,4 +43,28 @@ public class GiisRequestCheckMapperTests
         Assert.Equal(GiisRequestStatus.Success, GiisRequestCheckMapper.ToStatus(check));
         Assert.Contains("1", GiisRequestCheckMapper.ToObservedResultJson(check), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void HierarchyList_IsSuccessWithPages()
+    {
+        var check = new GiisCheckResult(
+            "PREPARED",
+            false,
+            false,
+            "<xml/>",
+            [],
+            [],
+            null,
+            null,
+            null,
+            [new GiisBatchBrief("A", "имя", "1001", 40000), new GiisBatchBrief("B", "имя", "1001", 20000)],
+            1,
+            2);
+
+        Assert.Equal(GiisRequestStatus.Success, GiisRequestCheckMapper.ToStatus(check));
+        var json = GiisRequestCheckMapper.ToObservedResultJson(check);
+        Assert.Contains("1001", json, StringComparison.Ordinal);
+        Assert.Contains("\"pages\":2", json, StringComparison.Ordinal);
+        Assert.Contains("\"weight\":40000", json, StringComparison.Ordinal);
+    }
 }

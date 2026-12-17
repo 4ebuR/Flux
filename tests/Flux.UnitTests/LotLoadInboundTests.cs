@@ -169,6 +169,14 @@ public class LotLoadInboundTests
             Task.FromResult<IReadOnlyList<BusinessGoal>>(
                 Items.Where(x => x.GoalType == goalType).Take(take).ToList());
 
+        public Task<IReadOnlyList<BusinessGoal>> ListByTypeAndStatusAsync(
+            string goalType,
+            BusinessGoalStatus status,
+            int take,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<BusinessGoal>>(
+                Items.Where(x => x.GoalType == goalType && x.Status == status).Take(take).ToList());
+
         public Task UpdateAsync(BusinessGoal goal, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
     }
@@ -232,6 +240,14 @@ public class LotLoadParentWatchTests
             int take,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<BusinessGoal>>(items.Where(x => x.GoalType == goalType).Take(take).ToList());
+
+        public Task<IReadOnlyList<BusinessGoal>> ListByTypeAndStatusAsync(
+            string goalType,
+            BusinessGoalStatus status,
+            int take,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<BusinessGoal>>(
+                items.Where(x => x.GoalType == goalType && x.Status == status).Take(take).ToList());
 
         public Task UpdateAsync(BusinessGoal goal, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
