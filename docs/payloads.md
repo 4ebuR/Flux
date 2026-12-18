@@ -29,7 +29,7 @@ IdempotencyKey = {GoalType}|{SourceDocument}|{MethodName}|{RequestId}
 |---|---|---|
 | GoalType | `LotLoad` | тот же лот, другая цель в будущем — другой ключ |
 | SourceDocument | TaskGuid (`T1`) | стабильный id поставщика |
-| MethodName | `SendGetBatch` или `SendBatch` | Get и Batch — разные операции |
+| MethodName | `SendGetBatch`, `SendBatch` или `SendGetBatchHierarchy` | Get, Batch и проверка номера — разные операции |
 | RequestId | см. ниже | **что** отправляем, не номер волны |
 
 `RequestId`:
@@ -37,6 +37,7 @@ IdempotencyKey = {GoalType}|{SourceDocument}|{MethodName}|{RequestId}
 | Метод | RequestId | Пример |
 |---|---|---|
 | SendGetBatch | `parent:{ParentInp}` | `parent:UIN_PARENT` |
+| SendGetBatchHierarchy | `child:{ParentInp}:{page}` | `child:UIN_PARENT:1` |
 | SendBatch | `packets:{sha256(GUID пакетов, сортировка, через запятую)}` | `packets:a1b2…` (64 hex) |
 
 Хэш нужен, чтобы ключ влез в `nvarchar(256)` при большой пачке. Состав пачки в `PlannedParamsJson` всё равно лежит открытым.
@@ -45,15 +46,16 @@ IdempotencyKey = {GoalType}|{SourceDocument}|{MethodName}|{RequestId}
 
 ```text
 LotLoad|T1|SendGetBatch|parent:UIN_PARENT
+LotLoad|T1|SendGetBatchHierarchy|child:UIN_PARENT:1
 LotLoad|T1|SendBatch|packets:{sha256("P1,P2")}
-LotLoad|T1|SendBatch|packets:{sha256("P2")}     ← волна retry только P2, другой ключ
+LotLoad|T1|SendBatch|packets:{sha256("P2")}     ← повтор только пакета, которого нет среди детей
 ```
 
 Повторная вставка того же ключа → unique violation → воркер берёт **уже существующую** строку (`messageId` если Send уже ушёл). `Guid.NewGuid()` в ключе запрещён: коллизий не будет и защиты тоже.
 
 Check отдельного ключа не имеет: это продолжение того же `giis_request`.
 
-Send без `messageId` не повторяется: статус остаётся `Error`. Новый вызов — новая строка `giis_request`. Оператор может поставить `Stopped` кнопкой «Остановить», пока запрос ещё `New`, `SentToProxy` или `Processing`. Тогда и шаг плана становится `Failed`, чтобы поиск дубликатов не ждал его бесконечно.
+Send без `messageId` повторяется не больше 10 раз на этой строке (`GiisSendPolicy`), затем статус `Error`. Новый вызов — новая строка `giis_request`. `PREPARED` закрывает Check этого `messageId`. `pages = 0` и `size = 0` — `Error` с текстом «Партия не найдена, либо выведена из оборота», следующий Check не ставится. `Message not found` при уже выданном `messageId` остаётся ожиданием, пока не придёт `PREPARED` либо не кончится лимит Check. Оператор может поставить `Stopped` кнопкой «Остановить», пока запрос ещё `New`, `SentToProxy` или `Processing`. Тогда и шаг плана становится `Failed`, чтобы поиск дубликатов не ждал его бесконечно.
 
 Колонки `SourceDocument` и `RequestId` на `giis_request` — разборные части того же ключа (поиск, диагностика). Сам UNIQUE — на полной строке `IdempotencyKey`.
 
@@ -198,7 +200,7 @@ SendBatch:
 }
 ```
 
-Отсюда новая волна только по `failure[]`. Успешные index в XML больше не попадают.
+Успешные index в XML больше не попадают. Перед повтором `failure[]` LotLoad читает детей ведомости (`SendGetBatchHierarchy`, `child`, все страницы). Один номер пакета — ИНП из `UIN_INP`, SendBatch не повторяется. Номера нет — новая волна только этого index. Номер у нескольких ИНП — пакет повторно не регистрируется.
 
 ### `giis_request.ErrorInfoJson` — транспорт, не бизнес
 

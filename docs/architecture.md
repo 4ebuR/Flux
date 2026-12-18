@@ -95,7 +95,7 @@ Flux **не** учётная система, **не** операторский R
 1. **AP-Goal ≠ Request.** Одна цель — много шагов и много SOAP-вызовов.
 2. **AP-Check is truth.** Успех только после терминального Check (`PREPARED` + разбор `success[]` / `failure[]`).
 3. **AP-Idempotent Send.** Повторный Send той же операции запрещён, если уже есть `messageId`.
-4. **AP-PartialSuccess.** Успешные `index` не переотправляются. Новая волна — только по `failure[]`.
+4. **AP-PartialSuccess.** Успешные `index` не переотправляются. Перед новой волной по `failure[]` LotLoad читает детей ведомости: один номер — берём его ИНП, номера нет — SendBatch только этого index, номер несколько раз — не регистрируем.
 5. **AP-Snapshot.** План строится по снимку задачи на момент захвата, не по «живому» CADAS на каждом Send.
 6. **AP-No CADAS schema.** Flux не меняет схему CADAS без явной команды заказчика.
 7. **AP-No sign.** Flux не подписывает XML и не ходит в ГИИС в обход ProxyService.
@@ -128,7 +128,7 @@ Check            опрос Check до терминального ответа
 Observe          разобрать success[] / failure[] → ObservedResult
    │
    ▼
-Replan           PartialSuccess → новая волна только для failure
+Replan           failure → дети ведомости; один номер → ИНП; нет номера → SendBatch этого index
    │
    ▼
 Outbound         вернуть поставщику ИНП / ошибку / финальный статус
@@ -201,7 +201,7 @@ JSON, IdempotencyKey, настройки: [payloads.md](payloads.md).
 1. **Ключ inbound.** Сейчас `(SourceSystem, ExternalId)`. Нужно `(SourceSystem, GoalType, ExternalId)`: один лот со временем может породить несколько целей.
 2. **Снимок.** Для MVP допустим полный состав лота в `business_goal.TargetParamsJson`. Если JSON станет тяжёлым — вынести объекты в `goal_item`.
 3. **Внешний родитель.** `BatchVersion` с `ProducedByStepId = null` — нормальный случай LotLoad (ИНП ведомости алмазов уже существует).
-4. **Check.** После Send — backoff `GiisCheckPolicy` (5→10→20→40→300 с + jitter 5–10%). Лимит 100 Check или 24 ч → Failed. Send при `messageId` не повторяется. Интервала 120 с нет.
+4. **Check.** После Send — backoff `GiisCheckPolicy` (5→10→20→40→300 с + jitter 5–10%). Лимит 100 Check или 24 ч → Failed. `PREPARED` закрывает этот `messageId`. Send без `messageId` — не больше 10 попыток на строку, затем Error. Send при `messageId` не повторяется. Интервала 120 с нет.
 
 ---
 

@@ -12,6 +12,9 @@ namespace Flux.Application.Giis;
 /// </summary>
 public static class GiisRequestCheckMapper
 {
+    /// <summary>PREPARED без партий: pages = 0 и size = 0.</summary>
+    public const string PartyNotFoundMessage = "Партия не найдена, либо выведена из оборота";
+
     /// <summary>Статус транспорта после Check.</summary>
     public static GiisRequestStatus ToStatus(GiisCheckResult check)
     {
@@ -42,7 +45,12 @@ public static class GiisRequestCheckMapper
             return GiisRequestStatus.Success;
         }
 
-        if (check.Batches is { Count: > 0 } || check.Pages is not null)
+        if (IsEmptyParty(check))
+        {
+            return GiisRequestStatus.Error;
+        }
+
+        if (check.Batches is { Count: > 0 } || check.Pages is > 0)
         {
             return GiisRequestStatus.Success;
         }
@@ -87,6 +95,11 @@ public static class GiisRequestCheckMapper
             failure = check.Failure.Select(x => new { index = x.Index, inp = x.Inp, message = x.Message }).ToArray(),
         }, FluxJson.Options);
     }
+
+    private static bool IsEmptyParty(GiisCheckResult check) =>
+        check.Pages == 0
+        && (check.Size is null or 0)
+        && check.Batches is not { Count: > 0 };
 
     private static object BatchJson(GiisBatchBrief batch) =>
         batch.Fields is { Count: > 0 }

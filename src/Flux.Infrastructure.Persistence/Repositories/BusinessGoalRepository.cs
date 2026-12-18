@@ -18,8 +18,17 @@ public sealed class BusinessGoalRepository(FluxDbContext db) : IBusinessGoalRepo
     }
 
     /// <inheritdoc />
-    public Task<BusinessGoal?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-        db.BusinessGoals.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+    public async Task<BusinessGoal?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var tracked = db.BusinessGoals.Local.FirstOrDefault(x => x.Id == id);
+        if (tracked is not null)
+        {
+            await db.Entry(tracked).ReloadAsync(cancellationToken);
+            return db.Entry(tracked).State == EntityState.Detached ? null : tracked;
+        }
+
+        return await db.BusinessGoals.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<BusinessGoal>> ListByStatusAsync(

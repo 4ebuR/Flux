@@ -43,7 +43,7 @@ CADAS overlay    ◄──write──  DiamondLot / DiamondPacket.DmdkCode / Fin
 - [ ] Лот из N пакетов уходит в ГИИС без консоли LoadLot
 - [ ] Predecessor и Observed гейты работают раздельно
 - [ ] Нет родителя: письмо с BoxNumber/BoxDate, цель Waiting, после загрузки ведомости лот уходит сам
-- [ ] PartialSuccess: повтор только failed `index`, успешные ИНП уже в CADAS
+- [ ] PartialSuccess: перед повтором проверка номера среди детей ведомости; повтор только если номера нет, успешные ИНП уже в CADAS
 - [ ] Перезапуск WorkerHost не дублирует Send
 - [ ] Audit XML send/check в `giis_request`
 - [ ] Параллельный прогон vs LoadLot на тестовом контуре совпадает по ИНП пакетов

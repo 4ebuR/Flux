@@ -13,6 +13,10 @@ public static class LotLoadIdempotency
     public static string GetBatch(string taskGuid, string parentInp) =>
         $"{GoalTypes.LotLoad}|{taskGuid}|{GiisMethodPair.SendGetBatch}|parent:{parentInp}";
 
+    /// <summary>Ключ одной страницы детей ведомости перед повтором SendBatch.</summary>
+    public static string ChildPage(string taskGuid, string parentInp, int page) =>
+        $"{GoalTypes.LotLoad}|{taskGuid}|{GiisMethodPair.SendGetBatchHierarchy}|child:{parentInp}:{page}";
+
     /// <summary>Ключ SendBatch по составу пачки (сортированные GUID).</summary>
     public static string SendBatch(string taskGuid, IEnumerable<Guid> packetIds)
     {

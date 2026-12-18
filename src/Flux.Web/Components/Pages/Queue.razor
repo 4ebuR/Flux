@@ -704,6 +704,7 @@
     {
         formError = null;
         busy = true;
+        await dbGate.WaitAsync();
         try
         {
             if (IsDuplicateSearch)
@@ -717,8 +718,9 @@
                 var key = HasRelation(methodName) ? relation : keyName;
                 await Inquiry.SubmitAsync(methodName, key, keyValue, page, size);
             }
+
             keyValue = "";
-            await ReloadAsync();
+            await LoadCore();
         }
         catch (Exception ex)
         {
@@ -726,6 +728,7 @@
         }
         finally
         {
+            dbGate.Release();
             busy = false;
         }
     }
@@ -753,7 +756,15 @@
         opened = row;
         tab = "overview";
         xmlSearch = "";
-        await LoadErrorsAsync();
+        await dbGate.WaitAsync();
+        try
+        {
+            await LoadErrorsAsync();
+        }
+        finally
+        {
+            dbGate.Release();
+        }
     }
 
     private void Close()
@@ -790,10 +801,11 @@
 
         formError = null;
         busy = true;
+        await dbGate.WaitAsync();
         try
         {
             await Inquiry.StopAsync(opened.Id);
-            await ReloadAsync();
+            await LoadCore();
         }
         catch (Exception ex)
         {
@@ -801,6 +813,7 @@
         }
         finally
         {
+            dbGate.Release();
             busy = false;
         }
     }
@@ -827,10 +840,11 @@
 
         formError = null;
         busy = true;
+        await dbGate.WaitAsync();
         try
         {
             await Inquiry.SubmitAsync(opened.MethodName, key, opened.SourceDocument, page: 1, size: null);
-            await ReloadAsync();
+            await LoadCore();
             Close();
         }
         catch (Exception ex)
@@ -839,6 +853,7 @@
         }
         finally
         {
+            dbGate.Release();
             busy = false;
         }
     }

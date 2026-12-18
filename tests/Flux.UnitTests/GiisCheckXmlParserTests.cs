@@ -1,3 +1,5 @@
+using Flux.Application.Giis;
+using Flux.Domain.Enums;
 using Flux.Infrastructure.Giis;
 
 namespace Flux.UnitTests;
@@ -44,6 +46,45 @@ public class GiisCheckXmlParserTests
         Assert.True(result.IsPending);
         Assert.False(result.IsFatal);
         Assert.Contains("Message not found", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PreparedWithoutParty_IsTerminalError()
+    {
+        var xml = """
+            <ResponseData>
+              <status>PREPARED</status>
+              <page>1</page>
+              <pages>0</pages>
+              <size>0</size>
+            </ResponseData>
+            """;
+
+        var result = GiisCheckXmlParser.Parse("CheckGetBatch", xml);
+        Assert.False(result.IsPending);
+        Assert.Equal("PREPARED", result.GiisStatus);
+        Assert.Equal(0, result.Pages);
+        Assert.Equal(0, result.Size);
+        Assert.Equal(GiisRequestStatus.Error, GiisRequestCheckMapper.ToStatus(result));
+        Assert.Equal(GiisRequestCheckMapper.PartyNotFoundMessage, result.ErrorMessage);
+    }
+
+    [Fact]
+    public void PreparedEmptyPage_StaysSuccessWhenMorePagesExist()
+    {
+        var xml = """
+            <ResponseData>
+              <status>PREPARED</status>
+              <page>2</page>
+              <pages>3</pages>
+              <size>0</size>
+            </ResponseData>
+            """;
+
+        var result = GiisCheckXmlParser.Parse("CheckGetBatchHierarchy", xml);
+        Assert.False(result.IsPending);
+        Assert.Equal(3, result.Pages);
+        Assert.Equal(GiisRequestStatus.Success, GiisRequestCheckMapper.ToStatus(result));
     }
 
     [Fact]

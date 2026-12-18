@@ -120,13 +120,27 @@ PREPARED, например `P1` success (ИНП `UIN_P1`), `P2` failure.
 | CADAS `DiamondPacket` P1 | DmdkCode=`UIN_P1`, sync Finished |
 | CADAS `DiamondPacket` P2 | ещё без ИНП, LastError из failure |
 
-Planner **волна 2**: новый `plan_step S2` + `giis_request R2` **только для P2**. P1 в XML нет.
-
-Если оба success — волны 2 нет. Если Check исчерпал 100 попыток или 24 ч — `giis_request` **Error**, шаг Failed, цель Failed (успевшие ИНП в CADAS уже лежат).
+Если оба success — повтора нет. Если Check исчерпал 100 попыток или 24 ч — `giis_request` **Error**, шаг Failed, цель Failed (успевшие ИНП в CADAS уже лежат). Пакет из `failure[]` к повтору сразу не идёт: сначала шаг 7.
 
 ---
 
-## 7. Закрытие (Outbound)
+## 7. Проверка номера перед повтором
+
+Для каждого пакета без ИНП после SendBatch читаем детей ведомости `UIN_PARENT`. Это `SendGetBatchHierarchy`, направление `child`, все страницы, размер страницы 500. Дубликаты не ищем: смотрим прямой `description` (номер пакета).
+
+| Что нашли | Что делаем |
+|---|---|
+| Ровно один ребёнок с этим номером | Берём его `UIN_INP` как ИНП пакета. Повторный SendBatch для него не ставим. ИНП пишется в снимок, `batch_version`, lineage и overlay `DiamondPacket`, как после success |
+| Номера нет | Повторный SendBatch только для этого пакета |
+| Номер у нескольких разных ИНП | ИНП не выбираем и пакет повторно не регистрируем. Цель Failed |
+
+Чтение ставится один раз. Если повторный SendBatch тоже не дал ИНП, цель Failed, без третьей регистрации.
+
+Пока страницы детей не собраны, SendBatch не повторяется. Ошибка чтения детей — цель Failed.
+
+---
+
+## 8. Закрытие (Outbound)
 
 Все пакеты с ИНП:
 
@@ -146,7 +160,7 @@ Planner **волна 2**: новый `plan_step S2` + `giis_request R2` **тол
 
 ---
 
-## 8. Архив (после финала)
+## 9. Архив (после финала)
 
 Горячая таблица для CheckWorker — `giis_request` (фильтр NextCheckAt). После Completed/Failed строки `R0`, `R1`, `R2` **переезжают** в `giis_request_archive` (+ ArchivedAt), из операционной таблицы удаляются. Цель и шаги либо остаются для разбора, либо уезжают тем же циклом (см. database.md). CheckWorker закрытые заявки больше не видит.
 
@@ -168,6 +182,7 @@ Planner **волна 2**: новый `plan_step S2` + `giis_request R2` **тол
 | SendGetBatch/Check | plan_step S0, giis_request R0 | — |
 | Перед SendBatch | snapshot GUID пакетов | DiamondPacket P1,P2 без ИНП |
 | SendBatch/Check | S1, R1, version/lineage по success | DmdkCode на успешных пакетах |
-| Retry failure | S2, R2 только failed index | — |
+| Проверка номера | SendGetBatchHierarchy child, все страницы | ИНП, если номер нашёлся один раз |
+| Повтор, если номера нет | S2, R2 только такой пакет | — |
 | Финал | goal Completed/Failed | Task Finished/Error |
 | После финала | giis_request → archive | — |

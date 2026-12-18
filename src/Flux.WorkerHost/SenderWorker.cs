@@ -11,7 +11,7 @@ namespace Flux.WorkerHost;
 
 /// <summary>
 /// Send для giis_request в статусе New. Не повторяет Send, если уже есть messageId.
-/// Ошибка без messageId оставляет статус Error: тот же запрос снова не отправляется.
+/// Без messageId — не больше 10 попыток на строку, затем Error.
 /// XML собирает адаптер из PlannedParamsJson.
 /// </summary>
 public sealed class SenderWorker(
@@ -99,10 +99,7 @@ public sealed class SenderWorker(
         catch (Exception ex)
         {
             logger.LogError(ex, "SenderWorker: не собрали XML для {Id}.", request.Id);
-            Fail(request, now, "payload", ex.Message, isFatal: true);
-            await requests.AddErrorAsync(
-                GiisErrorLog.Create(request, GiisRequestErrorKind.Send, now, ex.Message, GiisRequestStatus.Error),
-                cancellationToken);
+            await FailSendAsync(request, requests, now, "payload", ex.Message, isFatal: true, cancellationToken);
             await MarkStepIfRequestFailedAsync(request, steps, now, cancellationToken);
             await requests.UpdateAsync(request, cancellationToken);
             await SaveIgnoringConcurrencyAsync(uow, cancellationToken);
@@ -131,14 +128,18 @@ public sealed class SenderWorker(
         else
         {
             var sendMessage = send.ErrorMessage ?? "Send без messageId";
-            Fail(request, now, send.ErrorCode ?? "send_failed", sendMessage, send.IsFatal);
-            await requests.AddErrorAsync(
-                GiisErrorLog.Create(request, GiisRequestErrorKind.Send, now, sendMessage, GiisRequestStatus.Error),
+            await FailSendAsync(
+                request,
+                requests,
+                now,
+                send.ErrorCode ?? "send_failed",
+                sendMessage,
+                send.IsFatal,
                 cancellationToken);
             logger.LogError(
-                "SenderWorker: Send {Id} без messageId: {Error}. Повтор только новым запросом.",
+                "SenderWorker: Send {Id} без messageId, попытка будет не больше {Max}.",
                 request.Id,
-                send.ErrorMessage);
+                GiisSendPolicy.MaxAttempts);
         }
 
         await MarkStepIfRequestFailedAsync(request, steps, now, cancellationToken);
@@ -164,18 +165,27 @@ public sealed class SenderWorker(
         }
     }
 
-    private static void Fail(
+    private static async Task FailSendAsync(
         Flux.Domain.Entities.GiisRequest request,
+        IGiisRequestRepository requests,
         DateTimeOffset now,
         string code,
         string message,
-        bool isFatal)
+        bool isFatal,
+        CancellationToken cancellationToken)
     {
+        await requests.AddErrorAsync(
+            GiisErrorLog.Create(request, GiisRequestErrorKind.Send, now, message, GiisRequestStatus.Error),
+            cancellationToken);
+        var saved = await requests.ListErrorsAsync(request.Id, cancellationToken);
+        var attempt = saved.Count(x => x.Kind == GiisRequestErrorKind.Send) + 1;
         request.ErrorCode = code;
-        request.ErrorInfoJson = JsonSerializer.Serialize(new { message, isFatal }, FluxJson.Options);
+        request.ErrorInfoJson = JsonSerializer.Serialize(new { message, isFatal, attempt }, FluxJson.Options);
         request.UpdatedAt = now;
-        request.Status = GiisRequestStatus.Error;
         request.NextCheckAt = null;
+        request.Status = attempt >= GiisSendPolicy.MaxAttempts
+            ? GiisRequestStatus.Error
+            : GiisRequestStatus.New;
     }
 
     private async Task SaveIgnoringConcurrencyAsync(IUnitOfWork uow, CancellationToken cancellationToken)
