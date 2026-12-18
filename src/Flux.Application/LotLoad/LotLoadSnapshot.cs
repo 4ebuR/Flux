@@ -50,6 +50,12 @@ public sealed class LotLoadSnapshot
     /// <summary>Used-weight уже масштабировали по CheckGetBatch.</summary>
     public bool ObservedWeightApplied { get; set; }
 
+    /// <summary>Дети ведомости уже прочитаны перед повтором SendBatch.</summary>
+    public bool ChildLookupDone { get; set; }
+
+    /// <summary>Повторный SendBatch после проверки номера уже поставлен.</summary>
+    public bool ChildRetryDispatched { get; set; }
+
     /// <summary>Последняя бизнес-ошибка цели (для Outbound).</summary>
     public string? LastError { get; set; }
 
@@ -121,6 +127,9 @@ public sealed class LotLoadPacketSnapshot
 
     /// <summary>Текст failure Check, если пакет не ушёл.</summary>
     public string? LastError { get; set; }
+
+    /// <summary>Номер нашёлся у нескольких детей. Повторный SendBatch для пакета не ставим.</summary>
+    public bool RegistrationBlocked { get; set; }
 
     /// <summary>Подтип XML ГИИС.</summary>
     public string SubType { get; set; } = "TREATED_GEMSTONES";

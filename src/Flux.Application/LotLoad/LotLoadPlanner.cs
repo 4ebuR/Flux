@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Flux.Application;
+using Flux.Application.Giis;
 using Flux.Application.Ports;
 using Flux.Domain;
 using Flux.Domain.Entities;
@@ -8,7 +9,8 @@ using Flux.Domain.Enums;
 namespace Flux.Application.LotLoad;
 
 /// <summary>
-/// Планировщик LotLoad: Get → scale used-weight в снимке → SendBatch пачками. Без SOAP.
+/// Планировщик LotLoad: Get → scale used-weight в снимке → SendBatch пачками.
+/// Перед повтором SendBatch читает детей ведомости. Без SOAP.
 /// </summary>
 public sealed class LotLoadPlanner(
     IPlanStepRepository steps,
@@ -97,7 +99,7 @@ public sealed class LotLoadPlanner(
             SaveSnapshot(goal, snapshot, now);
         }
 
-        var pending = snapshot.Packets.Where(p => string.IsNullOrWhiteSpace(p.Inp)).ToList();
+        var pending = OpenPackets(snapshot);
         if (pending.Count == 0)
         {
             goal.Status = BusinessGoalStatus.Completed;
@@ -105,16 +107,77 @@ public sealed class LotLoadPlanner(
             return;
         }
 
-        if (existing.Any(s =>
-                s.MethodName == GiisMethodPair.SendBatch
-                && s.Status is PlanStepStatus.Failed
-                && !HasPartialSuccess(s)))
+        if (!existing.Any(s => s.MethodName == GiisMethodPair.SendBatch))
+        {
+            await DispatchSendWaveAsync(goal, snapshot, pending, existing, now, cancellationToken);
+            return;
+        }
+
+        if (!snapshot.ChildLookupDone)
+        {
+            var lookup = await EnsureChildLookupAsync(goal, snapshot, existing, now, cancellationToken);
+            if (lookup == ChildLookup.Failed)
+            {
+                Fail(goal, snapshot, now, "Не удалось прочитать детей ведомости");
+                return;
+            }
+
+            if (lookup == ChildLookup.Waiting)
+            {
+                goal.Status = BusinessGoalStatus.Executing;
+                SaveSnapshot(goal, snapshot, now);
+                return;
+            }
+
+            var found = ApplyChildMatches(snapshot, existing);
+            snapshot.ChildLookupDone = true;
+            if (found.Count > 0 || snapshot.Packets.Any(packet => packet.RegistrationBlocked))
+            {
+                await overlay.WritePacketsAsync(snapshot.ToJson(), cancellationToken);
+            }
+
+            if (found.Count > 0)
+            {
+                await RecordPacketLineageAsync(goal, snapshot, found, now, cancellationToken);
+            }
+
+            SaveSnapshot(goal, snapshot, now);
+            pending = OpenPackets(snapshot);
+            if (pending.Count == 0)
+            {
+                goal.Status = BusinessGoalStatus.Completed;
+                SaveSnapshot(goal, snapshot, now);
+                return;
+            }
+        }
+
+        var sendable = pending.Where(p => !p.RegistrationBlocked).ToList();
+        if (sendable.Count == 0)
         {
             var detail = pending.Select(p => p.LastError).FirstOrDefault(e => !string.IsNullOrWhiteSpace(e));
+            Fail(goal, snapshot, now, detail ?? "Номер пакета найден в ГИИС больше одного раза");
+            return;
+        }
+
+        if (snapshot.ChildRetryDispatched)
+        {
+            var detail = sendable.Select(p => p.LastError).FirstOrDefault(e => !string.IsNullOrWhiteSpace(e));
             Fail(goal, snapshot, now, detail ?? "SendBatch failed");
             return;
         }
 
+        snapshot.ChildRetryDispatched = true;
+        await DispatchSendWaveAsync(goal, snapshot, sendable, existing, now, cancellationToken);
+    }
+
+    private async Task<bool> DispatchSendWaveAsync(
+        BusinessGoal goal,
+        LotLoadSnapshot snapshot,
+        IReadOnlyList<LotLoadPacketSnapshot> pending,
+        IReadOnlyList<PlanStep> existing,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
         var method = await methods.GetByNameAsync(GiisMethodPair.SendBatch, cancellationToken);
         var maxObjects = Math.Max(1, method?.MaxObjects ?? 50);
         var mutating = method?.IsMutating ?? true;
@@ -132,11 +195,12 @@ public sealed class LotLoadPlanner(
         if (dispatched == 0)
         {
             Fail(goal, snapshot, now, "SendBatch not dispatched");
-            return;
+            return false;
         }
 
         goal.Status = BusinessGoalStatus.Executing;
         SaveSnapshot(goal, snapshot, now);
+        return true;
     }
 
     private async Task DispatchGetAsync(
@@ -330,6 +394,182 @@ public sealed class LotLoadPlanner(
         }
     }
 
+    private async Task<ChildLookup> EnsureChildLookupAsync(
+        BusinessGoal goal,
+        LotLoadSnapshot snapshot,
+        IReadOnlyList<PlanStep> existing,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var pages = existing.Where(s => s.MethodName == GiisMethodPair.SendGetBatchHierarchy).ToList();
+        if (pages.Count == 0)
+        {
+            await DispatchChildPageAsync(goal, snapshot, page: 1, NextWave(existing), now, cancellationToken);
+            return ChildLookup.Waiting;
+        }
+
+        if (pages.Any(s => s.Status == PlanStepStatus.Failed))
+        {
+            return ChildLookup.Failed;
+        }
+
+        if (pages.Any(s => s.Status is not PlanStepStatus.Completed and not PlanStepStatus.PartialSuccess))
+        {
+            return ChildLookup.Waiting;
+        }
+
+        var total = 1;
+        var have = new HashSet<int>();
+        foreach (var step in pages)
+        {
+            var read = DuplicateSearchObserved.Read(step.ObservedResultJson);
+            if (read.Pages > total)
+            {
+                total = read.Pages;
+            }
+
+            var page = ReadPage(step.PlannedParamsJson);
+            if (page >= 1)
+            {
+                have.Add(page);
+            }
+        }
+
+        var missing = Enumerable.Range(1, total).Where(page => !have.Contains(page)).ToList();
+        if (missing.Count == 0)
+        {
+            return ChildLookup.Ready;
+        }
+
+        var wave = NextWave(existing);
+        foreach (var page in missing)
+        {
+            await DispatchChildPageAsync(goal, snapshot, page, wave, now, cancellationToken);
+        }
+
+        return ChildLookup.Waiting;
+    }
+
+    private async Task DispatchChildPageAsync(
+        BusinessGoal goal,
+        LotLoadSnapshot snapshot,
+        int page,
+        int wave,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var parent = snapshot.ParentInp!;
+        var key = LotLoadIdempotency.ChildPage(snapshot.TaskGuid, parent, page);
+        if (await requests.GetByIdempotencyKeyAsync(key, cancellationToken) is not null)
+        {
+            return;
+        }
+
+        var stepId = Guid.NewGuid();
+        var requestId = Guid.NewGuid();
+        var planned = JsonSerializer.Serialize(
+            new
+            {
+                uin = parent,
+                relation = DuplicateSearchTask.Relation,
+                page,
+                size = DuplicateSearchTask.PageSize,
+            },
+            FluxJson.Options);
+        var step = NewStep(
+            stepId,
+            goal.Id,
+            wave,
+            GiisMethodPair.SendGetBatchHierarchy,
+            planned,
+            requestId,
+            now);
+        var request = NewRequest(
+            requestId,
+            stepId,
+            GiisMethodPair.SendGetBatchHierarchy,
+            snapshot.TaskGuid,
+            LotLoadIdempotency.RequestIdOf(key),
+            key,
+            isMutating: false,
+            now);
+        await steps.AddAsync(step, cancellationToken);
+        await requests.AddAsync(request, cancellationToken);
+    }
+
+    private static List<PacketOutcome> ApplyChildMatches(LotLoadSnapshot snapshot, IReadOnlyList<PlanStep> existing)
+    {
+        var hits = new List<ChildHit>();
+        foreach (var step in existing.Where(s => s.MethodName == GiisMethodPair.SendGetBatchHierarchy))
+        {
+            foreach (var batch in DuplicateSearchObserved.Read(step.ObservedResultJson).Batches)
+            {
+                var description = batch.Description.Trim();
+                var uin = batch.Uin.Trim();
+                if (description.Length == 0 || uin.Length == 0)
+                {
+                    continue;
+                }
+
+                hits.Add(new ChildHit(description, uin, step.Id));
+            }
+        }
+
+        var byNumber = hits
+            .GroupBy(hit => hit.Description, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        var applied = new List<PacketOutcome>();
+        foreach (var packet in OpenPackets(snapshot))
+        {
+            if (string.IsNullOrWhiteSpace(packet.Number)
+                || !byNumber.TryGetValue(packet.Number.Trim(), out var group))
+            {
+                continue;
+            }
+
+            var uins = group.Select(hit => hit.Uin).Distinct(StringComparer.Ordinal).ToList();
+            if (uins.Count > 1)
+            {
+                packet.RegistrationBlocked = true;
+                packet.LastError = "Номер пакета найден в ГИИС больше одного раза";
+                continue;
+            }
+
+            packet.Inp = uins[0];
+            packet.LastError = null;
+            packet.RegistrationBlocked = false;
+            applied.Add(new PacketOutcome(packet.PacketGuid, group[0].StepId, uins[0], Error: null));
+        }
+
+        return applied;
+    }
+
+    private static List<LotLoadPacketSnapshot> OpenPackets(LotLoadSnapshot snapshot) =>
+        snapshot.Packets.Where(packet => string.IsNullOrWhiteSpace(packet.Inp)).ToList();
+
+    private static int NextWave(IReadOnlyList<PlanStep> existing) =>
+        existing.Count == 0 ? 1 : existing.Max(step => step.WaveNumber) + 1;
+
+    private static int ReadPage(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return 0;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty("page", out var page) && page.TryGetInt32(out var number)
+                ? number
+                : 0;
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
+    }
+
     private static List<PacketOutcome> ApplySendOutcomes(LotLoadSnapshot snapshot, IReadOnlyList<PlanStep> existing)
     {
         var applied = new List<PacketOutcome>();
@@ -398,11 +638,6 @@ public sealed class LotLoadPlanner(
 
         return applied;
     }
-
-    private static bool HasPartialSuccess(PlanStep step) =>
-        step.Status == PlanStepStatus.PartialSuccess
-        || (!string.IsNullOrWhiteSpace(step.ObservedResultJson)
-            && step.ObservedResultJson.Contains("\"inp\"", StringComparison.Ordinal));
 
     private static bool TryApplyGetWeight(LotLoadSnapshot snapshot, string? observedJson)
     {
@@ -496,4 +731,13 @@ public sealed class LotLoadPlanner(
     }
 
     private sealed record PacketOutcome(Guid PacketGuid, Guid StepId, string? Inp, string? Error);
+
+    private sealed record ChildHit(string Description, string Uin, Guid StepId);
+
+    private enum ChildLookup
+    {
+        Waiting,
+        Ready,
+        Failed,
+    }
 }

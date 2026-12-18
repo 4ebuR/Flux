@@ -80,7 +80,8 @@ public sealed record GiisCheckRequest(string MethodName, Guid MessageId);
 /// <param name="WeightRaw">Масса из CheckGetBatch (единицы ГИИС), если партия одна.</param>
 /// <param name="Batches">Партии из result CheckGetBatch или CheckGetBatchHierarchy.</param>
 /// <param name="Page">Запрошенная страница, если она есть в ответе.</param>
-/// <param name="Pages">Число страниц, элемент pages.</param>
+/// <param name="Pages">Число страниц, элемент pages. Ноль — партий нет.</param>
+/// <param name="Size">Число партий в ответе, элемент size.</param>
 public sealed record GiisCheckResult(
     string? GiisStatus,
     bool IsPending,
@@ -93,7 +94,8 @@ public sealed record GiisCheckResult(
     long? WeightRaw,
     IReadOnlyList<GiisBatchBrief>? Batches = null,
     int? Page = null,
-    int? Pages = null);
+    int? Pages = null,
+    int? Size = null);
 
 /// <summary>
 /// Одна партия из прямого result. Поля result лежат в Fields, вложенные блоки не подняты наверх.

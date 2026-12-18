@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Flux.Application.Giis;
 using Flux.Application.Ports;
 
 namespace Flux.Infrastructure.Giis;
@@ -99,8 +100,14 @@ public static class GiisCheckXmlParser
                 ReadFields(result)));
         }
 
-        var page = ReadInt(Direct(responseData, "page"));
-        var pages = ReadInt(Direct(responseData, "pages"));
+        var page = ReadCount(Direct(responseData, "page"));
+        var pages = ReadCount(Direct(responseData, "pages"));
+        var size = ReadCount(Direct(responseData, "size"));
+        if (batches.Count == 0 && pages == 0 && size is null or 0)
+        {
+            return EmptyParty(status, responseXml, page, size);
+        }
+
         if (batches.Count == 0 && pages is null)
         {
             return ParseSingleBatch(status, responseData, responseXml);
@@ -119,7 +126,8 @@ public static class GiisCheckXmlParser
             singleWeight,
             batches,
             page,
-            pages);
+            pages,
+            size);
     }
 
     private static GiisCheckResult ParseSingleBatch(string? status, XElement responseData, string responseXml)
@@ -128,7 +136,7 @@ public static class GiisCheckXmlParser
             .FirstOrDefault(e => e.Name.LocalName == "result");
         if (result is null)
         {
-            return Pending(status, responseXml);
+            return IsPrepared(status) ? EmptyParty(status, responseXml, null, null) : Pending(status, responseXml);
         }
 
         long? weightRaw = null;
@@ -142,7 +150,7 @@ public static class GiisCheckXmlParser
 
         if (weightRaw is null && string.IsNullOrWhiteSpace(uin))
         {
-            return Pending(status, responseXml);
+            return IsPrepared(status) ? EmptyParty(status, responseXml, null, null) : Pending(status, responseXml);
         }
 
         IReadOnlyList<GiisBatchBrief>? batches = string.IsNullOrWhiteSpace(uin)
@@ -207,8 +215,27 @@ public static class GiisCheckXmlParser
     private static string? Direct(XElement parent, string localName) =>
         parent.Elements().FirstOrDefault(e => e.Name.LocalName == localName)?.Value?.Trim();
 
-    private static int? ReadInt(string? text) =>
-        int.TryParse(text, out var number) && number > 0 ? number : null;
+    private static int? ReadCount(string? text) =>
+        int.TryParse(text, out var number) && number >= 0 ? number : null;
+
+    private static bool IsPrepared(string? status) =>
+        string.Equals(status, "PREPARED", StringComparison.OrdinalIgnoreCase);
+
+    private static GiisCheckResult EmptyParty(string? status, string responseXml, int? page, int? size) =>
+        new(
+            status,
+            IsPending: false,
+            IsFatal: false,
+            responseXml,
+            [],
+            [],
+            ErrorCode: "empty_party",
+            ErrorMessage: GiisRequestCheckMapper.PartyNotFoundMessage,
+            WeightRaw: null,
+            Batches: [],
+            Page: page,
+            Pages: 0,
+            Size: size ?? 0);
 
     private static GiisCheckResult ParseWriteBatch(string? status, XElement responseData, string responseXml)
     {

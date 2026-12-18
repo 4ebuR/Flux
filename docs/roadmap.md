@@ -49,7 +49,7 @@
 - Пары `SendGetBatch`/`CheckGetBatch`, `SendBatch`/`CheckBatch` (отдельного GetBatch нет)
 - Разбор `PREPARED`, `success[]`, `failure[]`, `Message not found`
 - SenderWorker, CheckWorker, HealthWorker, ArchiveWorker
-- Check: backoff 5/10/20/40/300 с + jitter 5–10%; лимит 100 Check или 24 ч → Failed; Send при `messageId` не повторять
+- Check: backoff 5/10/20/40/300 с + jitter 5–10%; лимит 100 Check или 24 ч → Failed; `PREPARED` закрывает `messageId`; Send без `messageId` не больше 10 раз, при `messageId` не повторять
 - Audit XML в `giis_request`
 
 **Приёмка**
@@ -108,7 +108,7 @@ URL и секрет: `Giis:*` в appsettings / User Secrets, либо `FLUX_GIIS
 - Расчёт used-weight (корректировка только в снимке)
 - Нарезка пачек по `giis_method.MaxObjects`
 - GoalRunner / GoalProgressWorker
-- PartialSuccess → новая волна
+- PartialSuccess → проверка номера среди детей ведомости, затем волна только для пакета, которого нет
 - XML TREATED_GEMSTONES + `parentList` как в LoadLot
 
 **Приёмка**

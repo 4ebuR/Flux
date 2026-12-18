@@ -174,7 +174,7 @@ public class LotLoadPlannerTests
     }
 
     [Fact]
-    public async Task Progress_SendBatchFailed_FailsGoalWithPacketError()
+    public async Task Progress_SendBatchFailed_ReadsChildrenBeforeRetry()
     {
         var p1 = Packet("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", 0.5m);
         var snapshot = new LotLoadSnapshot
@@ -189,30 +189,15 @@ public class LotLoadPlannerTests
         };
         var goal = Goal(snapshot);
         var fx = new PlannerFakes();
-        fx.Steps.Items.Add(new PlanStep
-        {
-            Id = Guid.NewGuid(),
-            BusinessGoalId = goal.Id,
-            MethodName = GiisMethodPair.SendGetBatch,
-            Status = PlanStepStatus.Completed,
-            ObservedResultJson = """{"weightCt":10.0}""",
-            WaveNumber = 0,
-        });
-        fx.Steps.Items.Add(new PlanStep
-        {
-            Id = Guid.NewGuid(),
-            BusinessGoalId = goal.Id,
-            MethodName = GiisMethodPair.SendBatch,
-            Status = PlanStepStatus.Failed,
-            WaveNumber = 1,
-            ObservedResultJson =
-                """{"success":[],"failure":[{"index":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1","message":"reject"}]}""",
-        });
+        fx.Steps.Items.Add(GetStep(goal.Id));
+        fx.Steps.Items.Add(FailedSend(goal.Id));
         await fx.Planner.ProgressAsync(goal);
-        Assert.Equal(BusinessGoalStatus.Failed, goal.Status);
+        Assert.Equal(BusinessGoalStatus.Executing, goal.Status);
+        Assert.Contains(fx.Steps.Items, s => s.MethodName == GiisMethodPair.SendGetBatchHierarchy);
+        Assert.Equal(1, fx.Steps.Items.Count(s => s.MethodName == GiisMethodPair.SendBatch));
         var after = LotLoadSnapshot.Parse(goal.TargetParamsJson);
         Assert.Equal("reject", after.Packets[0].LastError);
-        Assert.Equal("reject", after.LastError);
+        Assert.False(after.ChildLookupDone);
         Assert.Equal(1, fx.Overlay.PacketWrites);
     }
 
@@ -233,15 +218,7 @@ public class LotLoadPlannerTests
         };
         var goal = Goal(snapshot);
         var fx = new PlannerFakes();
-        fx.Steps.Items.Add(new PlanStep
-        {
-            Id = Guid.NewGuid(),
-            BusinessGoalId = goal.Id,
-            MethodName = GiisMethodPair.SendGetBatch,
-            Status = PlanStepStatus.Completed,
-            ObservedResultJson = """{"weightCt":10.0}""",
-            WaveNumber = 0,
-        });
+        fx.Steps.Items.Add(GetStep(goal.Id));
         fx.Steps.Items.Add(new PlanStep
         {
             Id = Guid.NewGuid(),
@@ -253,9 +230,8 @@ public class LotLoadPlannerTests
                 """{"success":[{"index":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1","inp":"UIN_P1"}],"failure":[{"index":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2","message":"x"}]}""",
         });
         await fx.Planner.ProgressAsync(goal);
-        var send = fx.Steps.Items.Last(s => s.MethodName == GiisMethodPair.SendBatch && s.WaveNumber == 2);
-        Assert.Contains("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2", send.PlannedParamsJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", send.PlannedParamsJson, StringComparison.Ordinal);
+        Assert.Contains(fx.Steps.Items, s => s.MethodName == GiisMethodPair.SendGetBatchHierarchy);
+        Assert.DoesNotContain(fx.Steps.Items, s => s.MethodName == GiisMethodPair.SendBatch && s.WaveNumber == 2);
         var after = LotLoadSnapshot.Parse(goal.TargetParamsJson);
         Assert.Equal("UIN_P1", after.Packets[0].Inp);
         Assert.Equal("x", after.Packets[1].LastError);
@@ -263,6 +239,108 @@ public class LotLoadPlannerTests
         Assert.Single(fx.Batches.Lineages);
         Assert.Contains(fx.Batches.Versions, v => v.Inp == "UIN_P1" && v.ProducedByStepId != null);
         Assert.Contains(fx.Batches.Versions, v => v.Inp == "UIN_PARENT" && v.ProducedByStepId == null);
+    }
+
+    [Fact]
+    public async Task Progress_KnownNumber_TakesInpWithoutSend()
+    {
+        var packet = Packet("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", 0.5m);
+        packet.Number = "12";
+        var goal = Goal(Ready(packet));
+        var fx = new PlannerFakes();
+        fx.Steps.Items.Add(GetStep(goal.Id));
+        fx.Steps.Items.Add(FailedSend(goal.Id));
+        fx.Steps.Items.Add(Hierarchy(goal.Id, """
+            {"page":1,"pages":1,"batches":[{"UIN_INP":"UIN_FOUND","description":"12","name":"stone","weight":40000}]}
+            """));
+        await fx.Planner.ProgressAsync(goal);
+        Assert.Equal(BusinessGoalStatus.Completed, goal.Status);
+        Assert.Equal(1, fx.Steps.Items.Count(s => s.MethodName == GiisMethodPair.SendBatch));
+        var after = LotLoadSnapshot.Parse(goal.TargetParamsJson);
+        Assert.Equal("UIN_FOUND", after.Packets[0].Inp);
+        Assert.True(after.ChildLookupDone);
+        Assert.Contains(fx.Batches.Versions, v => v.Inp == "UIN_FOUND");
+    }
+
+    [Fact]
+    public async Task Progress_DuplicateNumber_DoesNotRegisterAgain()
+    {
+        var packet = Packet("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", 0.5m);
+        packet.Number = "12";
+        var goal = Goal(Ready(packet));
+        var fx = new PlannerFakes();
+        fx.Steps.Items.Add(GetStep(goal.Id));
+        fx.Steps.Items.Add(FailedSend(goal.Id));
+        fx.Steps.Items.Add(Hierarchy(goal.Id, """
+            {"page":1,"pages":1,"batches":[{"UIN_INP":"UIN_A","description":"12"},{"UIN_INP":"UIN_B","description":"12"}]}
+            """));
+        await fx.Planner.ProgressAsync(goal);
+        Assert.Equal(BusinessGoalStatus.Failed, goal.Status);
+        Assert.Equal(1, fx.Steps.Items.Count(s => s.MethodName == GiisMethodPair.SendBatch));
+        var after = LotLoadSnapshot.Parse(goal.TargetParamsJson);
+        Assert.Null(after.Packets[0].Inp);
+        Assert.True(after.Packets[0].RegistrationBlocked);
+        Assert.Equal("Номер пакета найден в ГИИС больше одного раза", after.LastError);
+    }
+
+    [Fact]
+    public async Task Progress_UnknownNumber_RetriesOnlyThatPacket()
+    {
+        var packet = Packet("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", 0.5m);
+        packet.Number = "12";
+        var goal = Goal(Ready(packet));
+        var fx = new PlannerFakes();
+        fx.Steps.Items.Add(GetStep(goal.Id));
+        fx.Steps.Items.Add(FailedSend(goal.Id));
+        fx.Steps.Items.Add(Hierarchy(goal.Id, """
+            {"page":1,"pages":1,"batches":[{"UIN_INP":"UIN_OTHER","description":"99"}]}
+            """));
+        await fx.Planner.ProgressAsync(goal);
+        Assert.Equal(BusinessGoalStatus.Executing, goal.Status);
+        var send = fx.Steps.Items.Last(s => s.MethodName == GiisMethodPair.SendBatch);
+        Assert.Contains("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", send.PlannedParamsJson, StringComparison.Ordinal);
+        var after = LotLoadSnapshot.Parse(goal.TargetParamsJson);
+        Assert.True(after.ChildLookupDone);
+        Assert.True(after.ChildRetryDispatched);
+        Assert.Null(after.Packets[0].Inp);
+    }
+
+    [Fact]
+    public async Task Progress_RetryAlreadySent_FailsGoal()
+    {
+        var packet = Packet("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", 0.5m);
+        var snapshot = Ready(packet);
+        snapshot.ChildLookupDone = true;
+        snapshot.ChildRetryDispatched = true;
+        var goal = Goal(snapshot);
+        var fx = new PlannerFakes();
+        fx.Steps.Items.Add(GetStep(goal.Id));
+        fx.Steps.Items.Add(FailedSend(goal.Id));
+        await fx.Planner.ProgressAsync(goal);
+        Assert.Equal(BusinessGoalStatus.Failed, goal.Status);
+        Assert.Equal(1, fx.Steps.Items.Count(s => s.MethodName == GiisMethodPair.SendBatch));
+        Assert.Equal("reject", LotLoadSnapshot.Parse(goal.TargetParamsJson).LastError);
+    }
+
+    [Fact]
+    public async Task Progress_NextChildPage_WaitsBeforeMatch()
+    {
+        var packet = Packet("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", 0.5m);
+        packet.Number = "12";
+        var goal = Goal(Ready(packet));
+        var fx = new PlannerFakes();
+        fx.Steps.Items.Add(GetStep(goal.Id));
+        fx.Steps.Items.Add(FailedSend(goal.Id));
+        fx.Steps.Items.Add(Hierarchy(goal.Id, """
+            {"page":1,"pages":2,"batches":[{"UIN_INP":"UIN_FOUND","description":"12"}]}
+            """));
+        await fx.Planner.ProgressAsync(goal);
+        Assert.Equal(BusinessGoalStatus.Executing, goal.Status);
+        Assert.Contains(
+            fx.Steps.Items,
+            s => s.MethodName == GiisMethodPair.SendGetBatchHierarchy && s.PlannedParamsJson.Contains("\"page\":2", StringComparison.Ordinal));
+        Assert.False(LotLoadSnapshot.Parse(goal.TargetParamsJson).ChildLookupDone);
+        Assert.Equal(1, fx.Steps.Items.Count(s => s.MethodName == GiisMethodPair.SendBatch));
     }
 
     private static BusinessGoal Goal(LotLoadSnapshot snapshot) =>
@@ -281,6 +359,53 @@ public class LotLoadPlannerTests
             PacketGuid = Guid.Parse(guid),
             WeightCt = used,
             UsedWeightCt = used,
+        };
+
+    private static LotLoadSnapshot Ready(LotLoadPacketSnapshot packet) =>
+        new()
+        {
+            TaskGuid = "t1",
+            LotGuid = Guid.NewGuid().ToString("D"),
+            ParentInp = "UIN_PARENT",
+            OverlayLotDone = true,
+            OverlayPacketsDone = true,
+            ObservedWeightApplied = true,
+            Packets = [packet],
+        };
+
+    private static PlanStep GetStep(Guid goalId) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            BusinessGoalId = goalId,
+            MethodName = GiisMethodPair.SendGetBatch,
+            Status = PlanStepStatus.Completed,
+            ObservedResultJson = """{"weightCt":10.0}""",
+            WaveNumber = 0,
+        };
+
+    private static PlanStep FailedSend(Guid goalId) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            BusinessGoalId = goalId,
+            MethodName = GiisMethodPair.SendBatch,
+            Status = PlanStepStatus.Failed,
+            WaveNumber = 1,
+            ObservedResultJson =
+                """{"success":[],"failure":[{"index":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1","message":"reject"}]}""",
+        };
+
+    private static PlanStep Hierarchy(Guid goalId, string observed) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            BusinessGoalId = goalId,
+            MethodName = GiisMethodPair.SendGetBatchHierarchy,
+            Status = PlanStepStatus.Completed,
+            WaveNumber = 2,
+            PlannedParamsJson = """{"uin":"UIN_PARENT","relation":"child","page":1,"size":500}""",
+            ObservedResultJson = observed,
         };
 
     private sealed class PlannerFakes
