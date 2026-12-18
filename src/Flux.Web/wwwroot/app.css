@@ -14,6 +14,9 @@ body {
 button { font: inherit; cursor: pointer; }
 
 .top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   height: 52px;
   background: #1b3a6b;
   color: #fff;
@@ -74,6 +77,8 @@ button { font: inherit; cursor: pointer; }
 }
 
 h1 { margin: 0; font-size: 22px; font-weight: 600; }
+h1:focus,
+h1:focus-visible { outline: none; }
 h2 { margin: 0; font-size: 20px; font-weight: 600; }
 .hint { margin: 6px 0 0; color: #5c6b7a; font-size: 14px; }
 
@@ -177,6 +182,13 @@ button.icon {
 }
 
 button.icon:hover { background: #f3f5f7; color: #1e2a3a; }
+button.icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+button.icon:disabled:hover { background: transparent; color: #5c6b7a; }
+.row-actions > span { display: inline-flex; }
 button.icon.copy { width: 22px; height: 22px; }
 button.icon.copy.copied { color: #2e7d32; background: #e7f6ea; }
 
@@ -233,6 +245,13 @@ button.counter.active { background: #d7ebff; border-color: #d7ebff; }
 
 .table-card { padding: 0; overflow: auto; }
 
+.table-card.request-table {
+  position: sticky;
+  top: 52px;
+  max-height: calc(100vh - 52px);
+  overflow: auto;
+}
+
 .dup-head {
   display: flex;
   justify-content: space-between;
@@ -248,7 +267,7 @@ tr.dup-hit td { background: #fff4e0; }
 
 .dup-note { margin: 0 16px 16px; }
 
-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 14px; }
+table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 
 th, td {
   text-align: left;
@@ -266,8 +285,54 @@ thead th {
   border-bottom: 1px solid #e6eaee;
 }
 
+.request-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.request-table thead th:first-child,
+.request-table tbody td:first-child {
+  position: sticky;
+  left: 0;
+}
+
+.request-table thead th:first-child {
+  z-index: 3;
+  background: #f3f5f7;
+  box-shadow: 8px 0 8px -8px rgba(30, 42, 58, 0.18);
+}
+
+.request-table tbody td:first-child {
+  z-index: 1;
+  background: #fff;
+  box-shadow: 8px 0 8px -8px rgba(30, 42, 58, 0.18);
+}
+
+.request-table thead th:last-child,
+.request-table tbody td:last-child {
+  position: sticky;
+  right: 0;
+}
+
+.request-table thead th:last-child {
+  z-index: 3;
+  background: #f3f5f7;
+  box-shadow: -8px 0 8px -8px rgba(30, 42, 58, 0.18);
+}
+
+.request-table tbody td:last-child {
+  z-index: 1;
+  background: #fff;
+  box-shadow: -8px 0 8px -8px rgba(30, 42, 58, 0.18);
+}
+
 tbody tr:hover { background: #f7f9fb; }
+.request-table tbody tr:hover td:first-child,
+.request-table tbody tr:hover td:last-child { background: #f7f9fb; }
 tbody tr.selected { background: #eef5fc; }
+.request-table tbody tr.selected td:first-child,
+.request-table tbody tr.selected td:last-child { background: #eef5fc; }
 
 .stack > span { display: block; line-height: 1.35; }
 .stack > .copy-line { display: inline-flex; }

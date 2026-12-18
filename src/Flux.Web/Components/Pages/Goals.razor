@@ -85,7 +85,7 @@
         }
     </div>
 
-    <div class="card table-card">
+    <div class="card table-card request-table">
         <table>
             <thead>
                 <tr>
@@ -147,20 +147,22 @@
                         </td>
                         <td>
                             <span class="row-actions">
-                                <button type="button" class="icon" aria-label="Открыть" @onclick="() => Open(row)" @onclick:stopPropagation="true">
-                                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                                        <path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.4" />
-                                        <circle cx="8" cy="8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.4" />
-                                    </svg>
-                                </button>
-                                @if (CanStop(row))
-                                {
-                                    <button type="button" class="icon" aria-label="Остановить" @onclick="() => StopAsync(row)" @onclick:stopPropagation="true" disabled="@busy">
-                                        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                                            <rect x="3.5" y="3.5" width="9" height="9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4" />
+                                <span title="Открыть">
+                                    <button type="button" class="icon" aria-label="Открыть" @onclick="() => Open(row)" @onclick:stopPropagation="true">
+                                        <svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true">
+                                            <path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.4" />
+                                            <circle cx="8" cy="8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.4" />
                                         </svg>
                                     </button>
-                                }
+                                </span>
+                                <span title="@(CanStop(row) ? "Остановить" : "Остановить можно, пока запрос новый, отправлен или в обработке")">
+                                    <button type="button" class="icon" aria-label="Остановить" @onclick="() => StopAsync(row)" @onclick:stopPropagation="true" disabled="@(!CanStop(row) || busy)">
+                                        <svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true">
+                                            <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4" />
+                                            <rect x="5.4" y="5.4" width="5.2" height="5.2" rx="0.6" fill="currentColor" />
+                                        </svg>
+                                    </button>
+                                </span>
                             </span>
                         </td>
                     </tr>
