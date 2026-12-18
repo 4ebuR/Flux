@@ -58,7 +58,7 @@ public class LotLoadPlannerTests
         Assert.Single(fx.Steps.Items);
         Assert.Equal(GiisMethodPair.SendGetBatch, fx.Steps.Items[0].MethodName);
         Assert.Equal(BusinessGoalStatus.Executing, goal.Status);
-        Assert.Contains("parent:UIN_PARENT", fx.Requests.Items[0].IdempotencyKey, StringComparison.Ordinal);
+        Assert.Contains("uin:UIN_PARENT", fx.Requests.Items[0].IdempotencyKey, StringComparison.Ordinal);
         Assert.Equal(1, fx.Overlay.LotWrites);
     }
 
@@ -584,6 +584,7 @@ public class LotLoadPlannerTests
 
         public Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(
             string? methodName,
+            bool? isManual = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<GiisRequestStatus, int>>(new Dictionary<GiisRequestStatus, int>());
 

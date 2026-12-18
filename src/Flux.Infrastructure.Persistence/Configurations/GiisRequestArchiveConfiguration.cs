@@ -26,6 +26,7 @@ internal sealed class GiisRequestArchiveConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.SendResponseXml).HasColumnType("xml");
         builder.Property(x => x.CheckResponseXml).HasColumnType("xml");
         builder.Property(x => x.ErrorCode).HasMaxLength(64);
+        builder.Property(x => x.IsManual).IsRequired();
         builder.Property(x => x.ErrorInfoJson).HasColumnType("nvarchar(max)");
         builder.HasIndex(x => x.IdempotencyKey);
         builder.HasIndex(x => x.ArchivedAt);

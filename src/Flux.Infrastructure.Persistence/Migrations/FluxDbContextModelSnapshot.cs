@@ -117,6 +117,9 @@ namespace Flux.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<bool>("IsManual")
+                        .HasColumnType("bit");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -259,6 +262,9 @@ namespace Flux.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<bool>("IsManual")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsMutating")
                         .HasColumnType("bit");
 
@@ -373,6 +379,9 @@ namespace Flux.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<bool>("IsManual")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsMutating")
                         .HasColumnType("bit");

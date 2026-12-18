@@ -50,6 +50,7 @@ public interface IGiisRequestRepository
     /// <summary>Сколько запросов метода в очереди и архиве по каждому статусу.</summary>
     Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(
         string? methodName,
+        bool? isManual = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Добавляет сбой. Номер попытки назначается здесь.</summary>
@@ -84,4 +85,6 @@ public sealed record GiisQueueFilter(
     GiisQueuePlace Place,
     string? RequestIdPrefix,
     DateTimeOffset? CreatedFrom,
-    DateTimeOffset? CreatedTo);
+    DateTimeOffset? CreatedTo,
+    bool? IsManual = null,
+    bool MatchDocument = false);

@@ -85,6 +85,7 @@ public sealed class GiisReadInquiry(
             {
                 Id = goalId,
                 GoalType = GoalTypes.GiisQuery,
+                IsManual = true,
                 Status = BusinessGoalStatus.Executing,
                 SourceDocument = value,
                 TargetParamsJson = planned,
@@ -116,6 +117,7 @@ public sealed class GiisReadInquiry(
                 IdempotencyKey = $"{GoalTypes.GiisQuery}|{value}|{methodName}|{submission}",
                 Status = GiisRequestStatus.New,
                 IsMutating = false,
+                IsManual = true,
                 PlanStepId = stepId,
                 CreatedAt = now,
                 UpdatedAt = now,
@@ -129,7 +131,7 @@ public sealed class GiisReadInquiry(
         GiisQueueFilter filter,
         CancellationToken cancellationToken = default)
     {
-        var counts = await requests.CountByMethodAsync(null, cancellationToken);
+        var counts = await requests.CountByMethodAsync(null, filter.IsManual, cancellationToken);
         var live = filter.Place == GiisQueuePlace.Archive
             ? []
             : await requests.ListForScreenAsync(filter, cancellationToken);
@@ -274,6 +276,7 @@ public sealed class GiisReadInquiry(
             {
                 Id = Guid.NewGuid(),
                 GoalType = GoalTypes.DuplicateSearch,
+                IsManual = true,
                 Status = BusinessGoalStatus.Executing,
                 SourceDocument = value,
                 TargetParamsJson = snapshot.ToJson(),
@@ -368,7 +371,7 @@ public sealed class GiisReadInquiry(
     }
 
     /// <summary>Снимает запрос с отправки и с Check. Повтор — только новым запросом.</summary>
-    public async Task StopAsync(Guid requestId, CancellationToken cancellationToken = default)
+    public async Task StopAsync(Guid requestId, bool stopGoal = false, CancellationToken cancellationToken = default)
     {
         var request = await requests.GetByIdAsync(requestId, cancellationToken)
             ?? throw new InvalidOperationException("Запрос не найден.");
@@ -392,6 +395,21 @@ public sealed class GiisReadInquiry(
             if (step is not null && PlanStepFailure.TryMark(step, now))
             {
                 await steps.UpdateAsync(step, cancellationToken);
+            }
+
+            if (stopGoal && step is not null)
+            {
+                var goal = await goals.GetByIdAsync(step.BusinessGoalId, cancellationToken);
+                if (goal is not null
+                    && goal.Status is not (
+                        BusinessGoalStatus.Completed
+                        or BusinessGoalStatus.Failed
+                        or BusinessGoalStatus.Stopped))
+                {
+                    goal.Status = BusinessGoalStatus.Stopped;
+                    goal.UpdatedAt = now;
+                    await goals.UpdateAsync(goal, cancellationToken);
+                }
             }
         }
 

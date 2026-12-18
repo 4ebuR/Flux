@@ -36,16 +36,16 @@ IdempotencyKey = {GoalType}|{SourceDocument}|{MethodName}|{RequestId}
 
 | Метод | RequestId | Пример |
 |---|---|---|
-| SendGetBatch | `parent:{ParentInp}` | `parent:UIN_PARENT` |
-| SendGetBatchHierarchy | `child:{ParentInp}:{page}` | `child:UIN_PARENT:1` |
+| SendGetBatch | `uin:{ИНП}` или `setId:{значение}` | `uin:UIN_PARENT` |
+| SendGetBatchHierarchy | `child:{ИНП}:{page}` или `parent:{ИНП}:{page}` | `child:UIN_PARENT:1` |
 | SendBatch | `packets:{sha256(GUID пакетов, сортировка, через запятую)}` | `packets:a1b2…` (64 hex) |
 
-Хэш нужен, чтобы ключ влез в `nvarchar(256)` при большой пачке. Состав пачки в `PlannedParamsJson` всё равно лежит открытым.
+Хэш нужен, чтобы ключ влез в `nvarchar(256)` при большой пачке. Состав пачки в `PlannedParamsJson` всё равно лежит открытым. LotLoad сейчас пишет `uin` для чтения ведомости и `child` со страницей для проверки номера. `setId` и `parent` — тот же слот, когда такой вызов появится. Номер страницы в ключе иерархии обязателен: без него вторая страница совпадёт с первой.
 
 Примеры для walkthrough:
 
 ```text
-LotLoad|T1|SendGetBatch|parent:UIN_PARENT
+LotLoad|T1|SendGetBatch|uin:UIN_PARENT
 LotLoad|T1|SendGetBatchHierarchy|child:UIN_PARENT:1
 LotLoad|T1|SendBatch|packets:{sha256("P1,P2")}
 LotLoad|T1|SendBatch|packets:{sha256("P2")}     ← повтор только пакета, которого нет среди детей

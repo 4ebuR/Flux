@@ -235,6 +235,7 @@ public sealed class LotLoadPlanner(
             LotLoadIdempotency.RequestIdOf(key),
             key,
             isMutating: false,
+            goal.IsManual,
             now);
         await steps.AddAsync(step, cancellationToken);
         await requests.AddAsync(request, cancellationToken);
@@ -303,6 +304,7 @@ public sealed class LotLoadPlanner(
             LotLoadIdempotency.RequestIdOf(key),
             key,
             isMutating,
+            goal.IsManual,
             now);
         await steps.AddAsync(step, cancellationToken);
         await requests.AddAsync(request, cancellationToken);
@@ -492,6 +494,7 @@ public sealed class LotLoadPlanner(
             LotLoadIdempotency.RequestIdOf(key),
             key,
             isMutating: false,
+            goal.IsManual,
             now);
         await steps.AddAsync(step, cancellationToken);
         await requests.AddAsync(request, cancellationToken);
@@ -704,6 +707,7 @@ public sealed class LotLoadPlanner(
         string requestId,
         string idempotencyKey,
         bool isMutating,
+        bool isManual,
         DateTimeOffset now) =>
         new()
         {
@@ -714,6 +718,7 @@ public sealed class LotLoadPlanner(
             IdempotencyKey = idempotencyKey,
             Status = GiisRequestStatus.New,
             IsMutating = isMutating,
+            IsManual = isManual,
             PlanStepId = stepId,
             CreatedAt = now,
             UpdatedAt = now,

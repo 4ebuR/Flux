@@ -12,6 +12,7 @@ var fluxConnectionString = builder.Configuration.GetConnectionString("FluxDb")
 
 builder.Services.AddFluxPersistence(fluxConnectionString);
 builder.Services.AddScoped<GiisReadInquiry>();
+builder.Services.AddScoped<ScreenGate>();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
