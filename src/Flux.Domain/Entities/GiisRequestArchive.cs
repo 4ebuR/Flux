@@ -55,6 +55,9 @@ public sealed class GiisRequestArchive
     /// <summary>Мутирующий метод.</summary>
     public bool IsMutating { get; set; }
 
+    /// <summary>Запрос цели, запущенной с экрана.</summary>
+    public bool IsManual { get; set; }
+
     /// <summary>Код ошибки.</summary>
     public string? ErrorCode { get; set; }
 
@@ -93,6 +96,7 @@ public sealed class GiisRequestArchive
             CheckDelaySeconds = source.CheckDelaySeconds,
             NextCheckAt = source.NextCheckAt,
             IsMutating = source.IsMutating,
+            IsManual = source.IsManual,
             ErrorCode = source.ErrorCode,
             ErrorInfoJson = source.ErrorInfoJson,
             PlanStepId = source.PlanStepId,

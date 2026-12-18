@@ -15,6 +15,7 @@ internal sealed class BusinessGoalConfiguration : IEntityTypeConfiguration<Busin
         builder.ToTable("business_goal");
         ClusteredSeqId.Apply(builder);
         builder.Property(x => x.GoalType).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.IsManual).IsRequired();
         builder.Property(x => x.TargetParamsJson).HasColumnType("nvarchar(max)").IsRequired();
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
         builder.Property(x => x.SourceDocument).HasMaxLength(128).IsRequired();

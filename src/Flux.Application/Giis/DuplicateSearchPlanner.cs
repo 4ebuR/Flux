@@ -256,6 +256,7 @@ public sealed class DuplicateSearchPlanner(
                 IdempotencyKey = idempotencyKey,
                 Status = GiisRequestStatus.New,
                 IsMutating = false,
+                IsManual = goal.IsManual,
                 PlanStepId = stepId,
                 CreatedAt = now,
                 UpdatedAt = now,

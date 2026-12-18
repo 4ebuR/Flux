@@ -9,9 +9,9 @@ namespace Flux.Application.LotLoad;
 /// </summary>
 public static class LotLoadIdempotency
 {
-    /// <summary>Ключ SendGetBatch по ИНП родителя.</summary>
+    /// <summary>Ключ SendGetBatch по UIN_INP ведомости.</summary>
     public static string GetBatch(string taskGuid, string parentInp) =>
-        $"{GoalTypes.LotLoad}|{taskGuid}|{GiisMethodPair.SendGetBatch}|parent:{parentInp}";
+        $"{GoalTypes.LotLoad}|{taskGuid}|{GiisMethodPair.SendGetBatch}|uin:{parentInp}";
 
     /// <summary>Ключ одной страницы детей ведомости перед повтором SendBatch.</summary>
     public static string ChildPage(string taskGuid, string parentInp, int page) =>

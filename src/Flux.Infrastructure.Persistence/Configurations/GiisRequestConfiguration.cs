@@ -32,6 +32,7 @@ internal sealed class GiisRequestConfiguration : IEntityTypeConfiguration<GiisRe
             .HasForeignKey<GiisRequest>(x => x.PlanStepId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        builder.Property(x => x.IsManual).IsRequired();
         builder.Property(x => x.CheckAttemptCount).IsRequired();
         builder.Property(x => x.CheckDelaySeconds).IsRequired();
         builder.HasIndex(x => x.IdempotencyKey).IsUnique();

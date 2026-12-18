@@ -16,6 +16,9 @@ public sealed class BusinessGoal
     /// <summary>Тип цели, например LotLoad.</summary>
     public string GoalType { get; set; } = string.Empty;
 
+    /// <summary>Цель запущена с экрана. Цель поставщика — false.</summary>
+    public bool IsManual { get; set; }
+
     /// <summary>JSON с входными параметрами цели.</summary>
     public string TargetParamsJson { get; set; } = "{}";
 

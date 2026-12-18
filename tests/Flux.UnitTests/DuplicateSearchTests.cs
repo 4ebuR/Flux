@@ -325,7 +325,7 @@ public class DuplicateSearchPlannerTests
         public Task<IReadOnlyList<string>> ListSourceDocumentsAsync(string fragment, int take, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
 
-        public Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(string? methodName, CancellationToken cancellationToken = default) =>
+        public Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(string? methodName, bool? isManual = null, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
 
         public Task AddErrorAsync(GiisRequestError error, CancellationToken cancellationToken = default) =>

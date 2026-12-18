@@ -121,6 +121,7 @@ CheckWorker смотрит только `SentToProxy` / `Processing`. Как т�
 | Id | uniqueidentifier | PK NONCLUSTERED | Id цели |
 | SeqId | bigint | IDENTITY, clustered unique | Вставки в конец |
 | GoalType | nvarchar(64) | NOT NULL | Сейчас `LotLoad` |
+| IsManual | bit | NOT NULL, по умолчанию 1 | Цель запущена с экрана. Поставщик пишет 0. Копируется на каждый её `giis_request` |
 | TargetParamsJson | nvarchar(max) | NOT NULL | Снимок: пакеты, массы, родительский ИНП, BoxNumber/BoxDate |
 | Status | int | NOT NULL, index | `BusinessGoalStatus` |
 | BatchId | uniqueidentifier | NULL | Опциональная ссылка на `batch`. **FK в миграции нет** |
@@ -178,6 +179,7 @@ CheckWorker смотрит только `SentToProxy` / `Processing`. Как т�
 | CheckDelaySeconds | int | NOT NULL | Последняя посчитанная задержка Check (диагностика) |
 | NextCheckAt | datetimeoffset | NULL, index | Когда CheckWorker может бить снова |
 | IsMutating | bit | NOT NULL | Копия флага метода |
+| IsManual | bit | NOT NULL, по умолчанию 1 | Копия признака цели: экран или поставщик. Архив хранит то же поле |
 | ErrorCode | nvarchar(64) | NULL | Код ошибки |
 | ErrorInfoJson | nvarchar(max) | NULL | Детали ошибки |
 | PlanStepId | uniqueidentifier | NULL, unique (если не NULL), FK → plan_step ON DELETE SET NULL | Шаг-владелец |

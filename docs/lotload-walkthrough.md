@@ -63,7 +63,7 @@ Planner создаёт **волну 0**, один шаг Get.
 | Куда | Что |
 |---|---|
 | `plan_step` `S0` | BusinessGoalId=`G1`, WaveNumber=0, MethodName=`SendGetBatch`, Status=**Planned**, PlannedParamsJson=`{ "uin": "UIN_PARENT" }` |
-| `giis_request` `R0` | PlanStepId=`S0`, Status=**New**, MethodName=`SendGetBatch`, IdempotencyKey=`LotLoad\|T1\|SendGetBatch\|parent:UIN_PARENT`, CheckAttemptCount=0, IsMutating=0 |
+| `giis_request` `R0` | PlanStepId=`S0`, Status=**New**, MethodName=`SendGetBatch`, IdempotencyKey=`LotLoad\|T1\|SendGetBatch\|uin:UIN_PARENT`, CheckAttemptCount=0, IsMutating=0 |
 | `plan_step.Status` | **Dispatched**, GiisRequestId=`R0` |
 | `business_goal.Status` | **Executing** |
 

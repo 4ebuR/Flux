@@ -55,6 +55,9 @@ public sealed class GiisRequest
     /// <summary>Меняет ли метод данные в GIIS.</summary>
     public bool IsMutating { get; set; }
 
+    /// <summary>Запрос цели, запущенной с экрана. Копия признака цели.</summary>
+    public bool IsManual { get; set; }
+
     /// <summary>Код ошибки.</summary>
     public string? ErrorCode { get; set; }
 

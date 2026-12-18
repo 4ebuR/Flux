@@ -90,7 +90,7 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
         GiisQueueFilter filter,
         CancellationToken cancellationToken = default)
     {
-        if (!TryParseIdentity(filter.Search, out var seq, out var messageId))
+        if (!TryParseIdentity(filter.Search, out var seq, out var messageId) && !filter.MatchDocument)
         {
             return [];
         }
@@ -104,7 +104,7 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
         GiisQueueFilter filter,
         CancellationToken cancellationToken = default)
     {
-        if (!TryParseIdentity(filter.Search, out var seq, out var messageId))
+        if (!TryParseIdentity(filter.Search, out var seq, out var messageId) && !filter.MatchDocument)
         {
             return [];
         }
@@ -137,6 +137,7 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
     /// <inheritdoc />
     public async Task<IReadOnlyDictionary<GiisRequestStatus, int>> CountByMethodAsync(
         string? methodName,
+        bool? isManual = null,
         CancellationToken cancellationToken = default)
     {
         var liveQuery = db.GiisRequests.AsNoTracking().AsQueryable();
@@ -145,6 +146,12 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
         {
             liveQuery = liveQuery.Where(x => x.MethodName == methodName);
             archiveQuery = archiveQuery.Where(x => x.MethodName == methodName);
+        }
+
+        if (isManual is bool manual)
+        {
+            liveQuery = liveQuery.Where(x => x.IsManual == manual);
+            archiveQuery = archiveQuery.Where(x => x.IsManual == manual);
         }
 
         var live = await liveQuery
@@ -202,13 +209,33 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
             query = query.Where(x => EF.Property<GiisRequestStatus>(x, nameof(GiisRequest.Status)) == status);
         }
 
+        if (filter.IsManual is bool manual)
+        {
+            query = query.Where(x => EF.Property<bool>(x, nameof(GiisRequest.IsManual)) == manual);
+        }
+
         if (seq is long seqValue)
         {
             query = query.Where(x => EF.Property<long>(x, nameof(GiisRequest.SeqId)) == seqValue);
         }
         else if (messageId is Guid messageValue)
         {
-            query = query.Where(x => EF.Property<Guid?>(x, nameof(GiisRequest.MessageId)) == messageValue);
+            if (filter.MatchDocument && !string.IsNullOrWhiteSpace(filter.Search))
+            {
+                var text = filter.Search.Trim();
+                query = query.Where(x =>
+                    EF.Property<Guid?>(x, nameof(GiisRequest.MessageId)) == messageValue
+                    || EF.Property<string>(x, nameof(GiisRequest.SourceDocument)).Contains(text));
+            }
+            else
+            {
+                query = query.Where(x => EF.Property<Guid?>(x, nameof(GiisRequest.MessageId)) == messageValue);
+            }
+        }
+        else if (filter.MatchDocument && !string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var text = filter.Search.Trim();
+            query = query.Where(x => EF.Property<string>(x, nameof(GiisRequest.SourceDocument)).Contains(text));
         }
 
         var keys = filter.Keys.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToArray();
