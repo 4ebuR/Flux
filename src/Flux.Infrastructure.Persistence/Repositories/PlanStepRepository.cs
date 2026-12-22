@@ -28,6 +28,24 @@ public sealed class PlanStepRepository(FluxDbContext db) : IPlanStepRepository
         db.PlanSteps.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<PlanStep>> ListByGoalIdsAsync(
+        IReadOnlyCollection<Guid> businessGoalIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (businessGoalIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.PlanSteps
+            .AsNoTracking()
+            .Where(x => businessGoalIds.Contains(x.BusinessGoalId))
+            .OrderBy(x => x.WaveNumber)
+            .ThenBy(x => x.CreatedAt)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<PlanStep>> ListByGoalIdAsync(
         Guid businessGoalId,
         CancellationToken cancellationToken = default) =>

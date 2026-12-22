@@ -19,6 +19,11 @@ public interface IPlanStepRepository
     /// <summary>Возвращает все шаги цели.</summary>
     Task<IReadOnlyList<PlanStep>> ListByGoalIdAsync(Guid businessGoalId, CancellationToken cancellationToken = default);
 
+    /// <summary>Шаги нескольких целей, по волне и времени создания.</summary>
+    Task<IReadOnlyList<PlanStep>> ListByGoalIdsAsync(
+        IReadOnlyCollection<Guid> businessGoalIds,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Обновляет шаг плана.</summary>
     Task UpdateAsync(PlanStep step, CancellationToken cancellationToken = default);
 }

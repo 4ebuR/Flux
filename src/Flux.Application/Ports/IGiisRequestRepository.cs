@@ -60,7 +60,24 @@ public interface IGiisRequestRepository
     Task<IReadOnlyList<GiisRequestError>> ListErrorsAsync(
         Guid gisRequestId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Запросы шагов: очередь и архив.</summary>
+    Task<IReadOnlyList<GiisStepRequest>> ListByPlanStepIdsAsync(
+        IReadOnlyCollection<Guid> planStepIds,
+        CancellationToken cancellationToken = default);
 }
+
+/// <summary>Запрос шага для экрана задач.</summary>
+public sealed record GiisStepRequest(
+    Guid Id,
+    long SeqId,
+    Guid PlanStepId,
+    GiisRequestStatus Status,
+    Guid? MessageId,
+    string? ErrorCode,
+    string? ErrorInfoJson,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
 
 /// <summary>Какую таблицу читает экран.</summary>
 public enum GiisQueuePlace

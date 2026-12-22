@@ -374,6 +374,11 @@ public class DuplicateSearchPlannerTests
         public Task<PlanStep?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
 
+        public Task<IReadOnlyList<PlanStep>> ListByGoalIdsAsync(
+            IReadOnlyCollection<Guid> businessGoalIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PlanStep>>([]);
+
         public Task<IReadOnlyList<PlanStep>> ListByGoalIdAsync(Guid businessGoalId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<PlanStep>>(Items.Where(x => x.BusinessGoalId == businessGoalId).ToList());
 
@@ -422,6 +427,11 @@ public class DuplicateSearchPlannerTests
 
         public Task AddErrorAsync(GiisRequestError error, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
+
+        public Task<IReadOnlyList<GiisStepRequest>> ListByPlanStepIdsAsync(
+            IReadOnlyCollection<Guid> planStepIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<GiisStepRequest>>([]);
 
         public Task<IReadOnlyList<GiisRequestError>> ListErrorsAsync(Guid gisRequestId, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
