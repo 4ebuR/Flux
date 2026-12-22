@@ -225,6 +225,34 @@ namespace Flux.Infrastructure.Persistence.Migrations
                             MethodName = "SendGetBatchHierarchy",
                             ConstraintsJson = "{\"source\":\"documented\",\"keys\":[\"UIN_INP\"],\"relation\":[\"child\",\"parent\"]}",
                             IsMutating = false
+                        },
+                        new
+                        {
+                            MethodName = "SendBatchEdit",
+                            ConstraintsJson = "{\"source\":\"documented\",\"keeps_uin\":true}",
+                            IsMutating = true,
+                            MaxObjects = 100,
+                            MaxXmlSize = 524000
+                        },
+                        new
+                        {
+                            MethodName = "CheckBatchEdit",
+                            ConstraintsJson = "{\"source\":\"documented\"}",
+                            IsMutating = false
+                        },
+                        new
+                        {
+                            MethodName = "SendBatchReclassification",
+                            ConstraintsJson = "{\"source\":\"documented\",\"new_uin\":true,\"parent_terminal\":true}",
+                            IsMutating = true,
+                            MaxObjects = 100,
+                            MaxXmlSize = 524000
+                        },
+                        new
+                        {
+                            MethodName = "CheckBatchReclassification",
+                            ConstraintsJson = "{\"source\":\"documented\"}",
+                            IsMutating = false
                         });
                 });
 

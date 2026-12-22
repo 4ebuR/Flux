@@ -133,7 +133,7 @@ Planner **не** перечитывает состав лота из CADAS на 
 
 В XML: `UIN_INP`, затем `<type><child>1</child></type>` или `<type><parent>1</parent></type>`, затем `page` и `size`, если они заданы. Пустой тег направления не отправляется: в описании метода это признак `true`, в примере apidoc стоит `1`.
 
-Поиск дубликатов (`GoalType = DuplicateSearch`) сам ставит эти запросы. Ключ `setId`: сначала `SendGetBatch` с `setID`, страницами по 500, пока не прочитан `pages`. Из каждого `result` берётся прямой `UIN_INP` вложенной партии. По каждому такому ИНП — `SendGetBatchHierarchy` с `child`, размер 500 и все страницы. Ключ `uin` — сразу иерархия этой партии, без ведомости. Дубликат — один и тот же `description` больше одного раза среди детей. Файл `{setId}_set.xlsx` или `{uin}.xlsx`. Поле номеров на готовой карточке ищет эти `description` среди детей иерархии, уже лежащих в `ObservedResultJson`. Пустое поле оставляет таблицу дубликатов. Введённые номера, через запятую, заменяют её таблицей совпадений; номер, который есть больше одного раза, в этой таблице подсвечен. Файл совпадений `{setId}_set_packets.xlsx` или `{uin}_packets.xlsx`. В ГИИС ничего не регистрируется.
+Поиск дубликатов (`GoalType = DuplicateSearch`) сам ставит эти запросы. Ключ `setId`: сначала `SendGetBatch` с `setID`, страницами по 500, пока не прочитан `pages`. Из каждого `result` берётся прямой `UIN_INP` вложенной партии. По каждому такому ИНП — `SendGetBatchHierarchy` с `child`, размер 500 и все страницы. Ключ `uin` — сразу иерархия этой партии, без ведомости. Дубликат — один и тот же `description` больше одного раза среди детей. Строки таблицы и файла идут по номеру пакета, при одном номере — по ИНП ГИИС. Для этих номеров WorkerHost читает ИНП пакета в CADAS: номер пакета уникален. Совпавший ИНП — бледно-салатовая строка, другой ИНП в CADAS — бледно-красная, пакет есть и ИНП в CADAS пустой — бледно-жёлтая. Пакета нет — строка без цвета CADAS. Колонка «ИНП CADAS» есть в таблице и в файле `{setId}_set.xlsx` или `{uin}.xlsx`. Поле номеров на готовой карточке ищет эти `description` среди детей иерархии, уже лежащих в `ObservedResultJson`. Пустое поле оставляет таблицу дубликатов. Введённые номера, через запятую, заменяют её таблицей совпадений в порядке ввода; номер, который есть больше одного раза, в этой таблице подсвечен. Файл совпадений `{setId}_set_packets.xlsx` или `{uin}_packets.xlsx`. В ГИИС ничего не регистрируется, в CADAS поиск дубликатов не пишет.
 
 Волна SendBatch (только то, что в этой пачке, не весь лот):
 
@@ -160,6 +160,56 @@ Planner **не** перечитывает состав лота из CADAS на 
 ```
 
 Множитель массы 20000 и стоимости 10000 в этот JSON **не кладём**: адаптер применяет их сам. `cost` — сумма из `dmdk.Diamonds.Cost` до умножения. `classCode` — готовый `PositionCode`, без приставки `91`. OKPD2, TNVED, владелец, тип камня и валюта приходят из секции `LotLoad` настроек.
+
+`SendBatchEdit` и `SendBatchReclassification` пока без планировщика. Planner будущей цели кладёт `items[]` в `PlannedParamsJson`, адаптер пишет только внутренние `<batch>`. Конверт SOAP, подпись, OGRN и IDTOP собирает транспорт, как у `SendBatch`. `index` обязателен: Check сопоставляет `success[]` и `failure[]` по нему. Пачка режется по `giis_method.MaxObjects` = **100**.
+
+Оба метода принимают только партии драгоценных камней: `type` = `GEMSTONE`, `subType` = `TREATED_GEMSTONES` или `SUPPLY_ONLY_GEMSTONES`, вид камня в `batchGemstone` — одно из `DIAMOND`, `DIAMOND_GOST70856_2023`, `DIAMOND_REFINED`, `DIAMOND_RAW`, `DIAMOND_RAW_ARKHANGELSK`, `DIAMOND_POWDERS`, `DIAMOND_PARTIALLY_PROCESSED`. Поля металлов и изделий (`metal`, `metals`, `stones`, `category`, `brand`, `article`) адаптер отвергает.
+
+Корректировка не меняет ИНП. В XML всегда текущий `UIN_INP`, остальные теги — только если поле есть в JSON. `weight` — уже целое ГИИС, как в примере apidoc. `weightCt` — караты, адаптер умножает на 20000. `costs[].amount` и `amountVat` — уже целые XML, без повторного ×10000. Сертификат корректировки — `<certBatch>`.
+
+```json
+{
+  "items": [
+    {
+      "index": "1",
+      "uin": "6432300000021268",
+      "name": "Бриллиант",
+      "description": "редактирование реквизитов партии",
+      "okpd2": "32.12.11.120",
+      "tnved": "7102.39.000.0",
+      "weight": 100000,
+      "costs": [
+        { "type": "P_CONTRACT", "currency": "RUB", "amount": 10000000, "rateVat": "NDS_0", "amountVat": 0 }
+      ]
+    }
+  ]
+}
+```
+
+Реклассификация создаёт новую партию, текущий ИНП уходит в `parentList`. После успеха родительская партия переходит в терминальную стадию. Тип партии, вид партии и тип камня адаптер не подставляет сам: их передаёт planner, apidoc запрещает их менять. Check возвращает **новый** `UIN_INP`. Сертификат реклассификации — `<cert>`.
+
+```json
+{
+  "items": [
+    {
+      "index": "1",
+      "name": "партия алмазов",
+      "type": "GEMSTONE",
+      "subType": "SUPPLY_ONLY_GEMSTONES",
+      "phase": "SORTING_GEMS",
+      "process": "STORED",
+      "okpd2": "08.99.21.110",
+      "tnved": "7102.10.000.0",
+      "quantity": 2000,
+      "weight": 2000,
+      "uom": "CTM",
+      "gemType": "DIAMOND_RAW",
+      "classCode": "110032013014010000",
+      "parentUin": "6432100000012875"
+    }
+  ]
+}
+```
 
 ### `plan_step.ObservedResultJson` — разобранный Check для Planner
 
@@ -189,7 +239,7 @@ GetBatch одной партии:
 }
 ```
 
-Снимок поиска дубликатов в `TargetParamsJson` цели `DuplicateSearch`: `key` (`uin` или `setId`), `value`, `ready`, `dismissed`, `rows` (`description`, `uin`, `name`, `weightCt`). `dismissed` — оператор убрал карточку с экрана, цель в базе остаётся. Пока задача выполняется, «Убрать» недоступно. Файл Excel предлагается только если в `rows` есть строки.
+Снимок поиска дубликатов в `TargetParamsJson` цели `DuplicateSearch`: `key` (`uin` или `setId`), `value`, `ready`, `dismissed`, `cadasNote`, `rows` (`description`, `uin`, `name`, `weightCt`, `cadasFound`, `cadasInp`, `cadasMatch`). `cadasMatch`: `match`, `other`, `empty` или `none`. `dismissed` — оператор убрал карточку с экрана, цель в базе остаётся. Пока задача выполняется, «Убрать» недоступно. Файл Excel предлагается только если в `rows` есть строки.
 
 SendBatch:
 
@@ -259,6 +309,7 @@ SOAP fault, таймаут, `ValidateXML`, «messageId есть, Check не на
 | MaxObjects SendBatch = **50** | колонка | как `SendBatchPackSize` алмазов. LoadLot сейчас `PositionsBatchSize = 30` |
 | MaxXmlSize = 524000 | колонка | лимит прокси |
 | SendGetBatch MaxObjects = **50** | колонка | тот же лимит пачки, что у SendBatch |
+| SendBatchEdit и SendBatchReclassification MaxObjects = **100** | колонка | потолок apidoc, не выбранные 50 у SendBatch |
 
 Править можно SQL без релиза, это осознанно: лимит пачки — свойство ГИИС, не стенда.
 

@@ -256,7 +256,7 @@ CheckWorker берёт `Status IN (SentToProxy, Processing)` и `NextCheckAt <= 
 | MaxXmlSize | int | NULL | Потолок XML, символы |
 | ConstraintsJson | nvarchar(max) | NOT NULL | Прочее: множитель 20000, CTM |
 
-Seed LotLoad: `SendBatch` и `SendGetBatch` — `MaxObjects` = **50**; `CheckBatch` / `CheckGetBatch` — без лимита объектов.
+Seed LotLoad: `SendBatch` и `SendGetBatch` — `MaxObjects` = **50**; `CheckBatch` / `CheckGetBatch` — без лимита объектов. `SendBatchEdit` и `SendBatchReclassification` — `IsMutating` = 1, `MaxObjects` = **100**, `MaxXmlSize` = 524000. Их Check — без лимита объектов. Миграция `AddBatchEditAndReclassificationMethods`.
 
 `50` — как `SendBatchPackSize` в проекте алмазов. Легаси LoadLot режет SendBatch по `PositionsBatchSize` (сейчас 30). Для LotLoad observed-гейт по-прежнему один родительский UIN в шаге; 50 — потолок каталога, не «обязательно пачка». Лимит Check (100 попыток) к пачке Send не относится.
 

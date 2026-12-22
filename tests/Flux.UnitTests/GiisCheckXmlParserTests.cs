@@ -143,6 +143,50 @@ public class GiisCheckXmlParserTests
     }
 
     [Fact]
+    public void CheckBatchEdit_ReadsSameUinAndIndex()
+    {
+        var xml = """
+            <ResponseData>
+              <status>PREPARED</status>
+              <success>
+                <result>
+                  <UIN_INP>6432300000021268</UIN_INP>
+                  <index>1</index>
+                </result>
+              </success>
+            </ResponseData>
+            """;
+
+        var result = GiisCheckXmlParser.Parse("CheckBatchEdit", xml);
+        Assert.False(result.IsPending);
+        Assert.Single(result.Success);
+        Assert.Equal("1", result.Success[0].Index);
+        Assert.Equal("6432300000021268", result.Success[0].Inp);
+    }
+
+    [Fact]
+    public void CheckBatchReclassification_ReadsNewUinAndIndex()
+    {
+        var xml = """
+            <ResponseData>
+              <status>PREPARED</status>
+              <success>
+                <result>
+                  <index>1</index>
+                  <UIN_INP>6432200004512374</UIN_INP>
+                </result>
+              </success>
+            </ResponseData>
+            """;
+
+        var result = GiisCheckXmlParser.Parse("CheckBatchReclassification", xml);
+        Assert.False(result.IsPending);
+        Assert.Single(result.Success);
+        Assert.Equal("1", result.Success[0].Index);
+        Assert.Equal("6432200004512374", result.Success[0].Inp);
+    }
+
+    [Fact]
     public void ValidateXml_IsFatal()
     {
         var xml = """

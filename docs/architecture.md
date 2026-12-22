@@ -84,7 +84,7 @@ Flux **не** учётная система, **не** операторский R
 | Слой | Когда меняется |
 |---|---|
 | Ядро | Почти никогда. Новый тип цели не трогает workers и `giis_request`. |
-| Planner цели | LotLoad и поиск дубликатов (только чтение, без записи в CADAS). Другой тип — когда заказчик поставит его в очередь. |
+| Planner цели | LotLoad и поиск дубликатов (чтение ГИИС; поиск дубликатов ещё читает `DmdkCode` пакета, в CADAS не пишет). Другой тип — когда заказчик поставит его в очередь. |
 | Адаптер поставщика | Новый источник задач или новый тип сущности CADAS. |
 | Адаптер метода ГИИС | Новый SOAP-метод или другой XML (бриллиант vs бокс алмазов). |
 
@@ -258,12 +258,12 @@ IGiisProxyClient.Check(method, id)  → status, success[], failure[], xml
 Эмпирика, обязательная в адаптере:
 
 - масса ГИИС = карат × **20000**, `uom = CTM`;
-- лимит объектов — `giis_method.MaxObjects` (**50** для `SendBatch` и `SendGetBatch`; LoadLot сейчас `PositionsBatchSize = 30` на SendBatch — число SOAP-пачек на том же лоте будет другим, ИНП пакетов — те же);
+- лимит объектов — `giis_method.MaxObjects` (**50** для `SendBatch` и `SendGetBatch`; LoadLot сейчас `PositionsBatchSize = 30` на SendBatch — число SOAP-пачек на том же лоте будет другим, ИНП пакетов — те же; **100** для `SendBatchEdit` и `SendBatchReclassification`);
 - не отправлять `<virtual>false</virtual>`.
 
 Audit: сырой XML Send и Check в `giis_request`.
 
-Каждый вызов ГИИС — **пара** `Send…` + `Check…` (`SendBatch`/`CheckBatch`, `SendGetBatch`/`CheckGetBatch`). Отдельного метода `GetBatch` нет.
+Каждый вызов ГИИС — **пара** `Send…` + `Check…` (`SendBatch`/`CheckBatch`, `SendGetBatch`/`CheckGetBatch`, `SendGetBatchHierarchy`/`CheckGetBatchHierarchy`, `SendBatchEdit`/`CheckBatchEdit`, `SendBatchReclassification`/`CheckBatchReclassification`). Отдельного метода `GetBatch` нет.
 
 ### Политика Check (не Send)
 

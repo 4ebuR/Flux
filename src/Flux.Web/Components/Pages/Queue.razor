@@ -188,11 +188,16 @@
             }
             else
             {
+                @if (!string.IsNullOrWhiteSpace(search.CadasNote))
+                {
+                    <p class="hint dup-note">@search.CadasNote</p>
+                }
                 <table>
                     <thead>
                         <tr>
                             <th>Номер пакета</th>
                             <th>ИНП</th>
+                            <th>ИНП CADAS</th>
                             <th>Наименование</th>
                             <th>Вес в каратах</th>
                         </tr>
@@ -200,9 +205,10 @@
                     <tbody>
                         @foreach (var item in search.Rows)
                         {
-                            <tr>
+                            <tr class="@CadasClass(item.CadasMatch)">
                                 <td>@item.Description</td>
                                 <td>@item.Uin</td>
+                                <td>@item.CadasInp</td>
                                 <td>@item.Name</td>
                                 <td>@Carats(item.WeightCt)</td>
                             </tr>
@@ -1249,7 +1255,7 @@
                 WeightCt = x.WeightCt,
             })
             .ToList();
-        return Convert.ToBase64String(DuplicateSearchWorkbook.Build(rows, "Пакеты"));
+        return Convert.ToBase64String(DuplicateSearchWorkbook.Build(rows, "Пакеты", cadasColumn: false));
     }
 
     private string PacketQuery(Guid goalId) => packetQuery.GetValueOrDefault(goalId) ?? "";
@@ -1264,6 +1270,14 @@
     {
         "setId" => "ИНП партии комплектации",
         _ => "ИНП партии",
+    };
+
+    private static string? CadasClass(string? match) => match switch
+    {
+        DuplicateSearchCadas.Match => "cadas-match",
+        DuplicateSearchCadas.Other => "cadas-other",
+        DuplicateSearchCadas.Empty => "cadas-empty",
+        _ => null,
     };
 
     private static string Carats(decimal weight) =>
