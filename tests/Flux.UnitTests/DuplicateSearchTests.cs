@@ -27,6 +27,31 @@ public class DuplicateSearchRowsTests
     }
 
     [Fact]
+    public void Apply_MarksMatchOtherAndEmpty()
+    {
+        var rows = new List<DuplicateSearchRow>
+        {
+            new() { Description = "1001", Uin = "A" },
+            new() { Description = "1001", Uin = "B" },
+            new() { Description = "1002", Uin = "C" },
+            new() { Description = "1003", Uin = "D" },
+        };
+        DuplicateSearchCadas.Apply(rows, new Dictionary<string, string?>
+        {
+            ["1001"] = "A",
+            ["1002"] = null,
+        });
+
+        Assert.Equal(DuplicateSearchCadas.Match, rows[0].CadasMatch);
+        Assert.Equal("A", rows[0].CadasInp);
+        Assert.Equal(DuplicateSearchCadas.Other, rows[1].CadasMatch);
+        Assert.Equal(DuplicateSearchCadas.Empty, rows[2].CadasMatch);
+        Assert.Null(rows[2].CadasInp);
+        Assert.Equal(DuplicateSearchCadas.None, rows[3].CadasMatch);
+        Assert.False(rows[3].CadasFound);
+    }
+
+    [Fact]
     public void FileName_UsesSetSuffixForStatement()
     {
         Assert.Equal("SET1_set.xlsx", DuplicateSearchSnapshot.FileNameFor("setId", "SET1"));
@@ -95,6 +120,30 @@ public class DuplicateSearchWorkbookTests
         var sheet = reader.ReadToEnd();
         Assert.Contains("1001", sheet, StringComparison.Ordinal);
         Assert.Contains("1.5", sheet, StringComparison.Ordinal);
+        Assert.Contains("ИНП CADAS", sheet, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_FillsMatchRow()
+    {
+        var bytes = DuplicateSearchWorkbook.Build(
+        [
+            new DuplicateSearchRow
+            {
+                Description = "1001",
+                Uin = "A",
+                CadasInp = "A",
+                CadasMatch = DuplicateSearchCadas.Match,
+                Name = "Имя",
+                WeightCt = 1.5m,
+            },
+        ]);
+
+        using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
+        using var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open(), Encoding.UTF8);
+        var sheet = reader.ReadToEnd();
+        Assert.Contains("s=\"2\"", sheet, StringComparison.Ordinal);
+        Assert.Contains(">A<", sheet, StringComparison.Ordinal);
     }
 }
 
@@ -182,6 +231,9 @@ public class DuplicateSearchPlannerTests
         Assert.True(snapshot.Ready);
         Assert.Equal(2, snapshot.Rows.Count);
         Assert.All(snapshot.Rows, x => Assert.Equal("1001", x.Description));
+        Assert.Equal(DuplicateSearchCadas.Match, snapshot.Rows.Single(x => x.Uin == "A").CadasMatch);
+        Assert.Equal(DuplicateSearchCadas.Other, snapshot.Rows.Single(x => x.Uin == "B").CadasMatch);
+        Assert.Equal("A", snapshot.Rows[0].CadasInp);
     }
 
     [Fact]
@@ -254,8 +306,17 @@ public class DuplicateSearchPlannerTests
 
         public SearchFakes()
         {
-            Planner = new DuplicateSearchPlanner(Steps, Requests, new FixedClock());
+            Planner = new DuplicateSearchPlanner(Steps, Requests, new PacketCodes(), new FixedClock());
         }
+    }
+
+    private sealed class PacketCodes : IDiamondPacketCodes
+    {
+        public Task<IReadOnlyDictionary<string, string?>> GetDmdkCodesAsync(
+            IReadOnlyCollection<string> numbers,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, string?>>(
+                new Dictionary<string, string?>(StringComparer.Ordinal) { ["1001"] = "A" });
     }
 
     private sealed class FixedClock : IClock

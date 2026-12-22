@@ -22,6 +22,8 @@ public static class DependencyInjection
             new SendGetBatchPayloadBuilder(),
             new SendGetBatchHierarchyPayloadBuilder(),
             new SendBatchPayloadBuilder(),
+            new SendBatchEditPayloadBuilder(),
+            new SendBatchReclassificationPayloadBuilder(),
         ]));
         return services;
     }

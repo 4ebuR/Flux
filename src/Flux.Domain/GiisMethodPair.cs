@@ -23,6 +23,18 @@ public static class GiisMethodPair
     /// <summary>Имя Check-метода пары SendBatch.</summary>
     public const string CheckBatch = "CheckBatch";
 
+    /// <summary>Имя Send-метода корректировки реквизитов без смены ИНП.</summary>
+    public const string SendBatchEdit = "SendBatchEdit";
+
+    /// <summary>Имя Check-метода пары SendBatchEdit.</summary>
+    public const string CheckBatchEdit = "CheckBatchEdit";
+
+    /// <summary>Имя Send-метода реклассификации партии ДК.</summary>
+    public const string SendBatchReclassification = "SendBatchReclassification";
+
+    /// <summary>Имя Check-метода пары SendBatchReclassification.</summary>
+    public const string CheckBatchReclassification = "CheckBatchReclassification";
+
     /// <summary>SOAPAction: http://tempuri.org/exchange/{method}.</summary>
     public static string SoapAction(string methodName) =>
         $"http://tempuri.org/exchange/{methodName}";
@@ -34,6 +46,8 @@ public static class GiisMethodPair
             SendGetBatch => CheckGetBatch,
             SendGetBatchHierarchy => CheckGetBatchHierarchy,
             SendBatch => CheckBatch,
+            SendBatchEdit => CheckBatchEdit,
+            SendBatchReclassification => CheckBatchReclassification,
             _ => throw new ArgumentOutOfRangeException(
                 nameof(sendMethodName),
                 sendMethodName,

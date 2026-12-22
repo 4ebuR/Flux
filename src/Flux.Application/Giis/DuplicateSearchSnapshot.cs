@@ -5,7 +5,7 @@ using Flux.Domain;
 namespace Flux.Application.Giis;
 
 /// <summary>
-/// Снимок поиска дубликатов в TargetParamsJson. CADAS не участвует.
+/// Снимок поиска дубликатов в TargetParamsJson. CADAS только читается.
 /// </summary>
 public sealed class DuplicateSearchSnapshot
 {
@@ -29,6 +29,9 @@ public sealed class DuplicateSearchSnapshot
 
     /// <summary>Строки с номером пакета, который встретился больше одного раза.</summary>
     public List<DuplicateSearchRow> Rows { get; set; } = [];
+
+    /// <summary>Текст, если ИНП CADAS прочитать не удалось. Таблица ГИИС при этом остаётся.</summary>
+    public string? CadasNote { get; set; }
 
     /// <summary>Имя файла: {setId}_set.xlsx или {uin}.xlsx.</summary>
     public static string FileNameFor(string key, string value)
@@ -89,6 +92,61 @@ public sealed class DuplicateSearchRow
 
     /// <summary>Вес в каратах.</summary>
     public decimal WeightCt { get; set; }
+
+    /// <summary>Пакет с этим номером найден в CADAS.</summary>
+    public bool CadasFound { get; set; }
+
+    /// <summary>ИНП CADAS. Пусто, если пакета нет или DmdkCode ещё не записан.</summary>
+    public string? CadasInp { get; set; }
+
+    /// <summary>Сверка ИНП ГИИС с CADAS: match, other, empty или none.</summary>
+    public string CadasMatch { get; set; } = DuplicateSearchCadas.None;
+}
+
+/// <summary>Сверка строк дубликатов с ИНП CADAS.</summary>
+public static class DuplicateSearchCadas
+{
+    /// <summary>ИНП ГИИС совпал с CADAS.</summary>
+    public const string Match = "match";
+
+    /// <summary>В CADAS записан другой ИНП.</summary>
+    public const string Other = "other";
+
+    /// <summary>Пакет есть, ИНП в CADAS пустой.</summary>
+    public const string Empty = "empty";
+
+    /// <summary>Пакета с таким номером в CADAS нет.</summary>
+    public const string None = "none";
+
+    /// <summary>Проставляет ИНП CADAS и вид сверки. Порядок строк не меняет.</summary>
+    public static void Apply(IReadOnlyList<DuplicateSearchRow> rows, IReadOnlyDictionary<string, string?> codes)
+    {
+        foreach (var row in rows)
+        {
+            if (!codes.TryGetValue(row.Description, out var code))
+            {
+                row.CadasFound = false;
+                row.CadasInp = null;
+                row.CadasMatch = None;
+                continue;
+            }
+
+            row.CadasFound = true;
+            row.CadasInp = string.IsNullOrWhiteSpace(code) ? null : code.Trim();
+            if (row.CadasInp is null)
+            {
+                row.CadasMatch = Empty;
+            }
+            else if (string.Equals(row.CadasInp, row.Uin, StringComparison.Ordinal))
+            {
+                row.CadasMatch = Match;
+            }
+            else
+            {
+                row.CadasMatch = Other;
+            }
+        }
+    }
 }
 
 /// <summary>Сбор дубликатов из детей всех страниц.</summary>

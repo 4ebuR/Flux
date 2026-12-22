@@ -264,6 +264,9 @@ button.counter.active { background: #d7ebff; border-color: #d7ebff; }
 .dup-find { padding: 12px 16px 0; }
 .dup-find .field.search { flex: 1 1 280px; max-width: 420px; }
 tr.dup-hit td { background: #fff4e0; }
+tr.cadas-match td { background: #e7f6ea; }
+tr.cadas-other td { background: #fdecea; }
+tr.cadas-empty td { background: #fff4e0; }
 
 .dup-note { margin: 0 16px 16px; }
 

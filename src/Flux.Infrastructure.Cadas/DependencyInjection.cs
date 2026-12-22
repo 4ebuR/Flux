@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped<IParentDirectory>(sp => sp.GetRequiredService<CadasTaskAdapter>());
         services.AddScoped<IResultSink>(sp => sp.GetRequiredService<CadasTaskAdapter>());
         services.AddScoped<ILotOverlay>(sp => sp.GetRequiredService<CadasTaskAdapter>());
+        services.AddScoped<IDiamondPacketCodes, CadasDiamondPacketCodes>();
         return services;
     }
 }

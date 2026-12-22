@@ -64,6 +64,38 @@ internal static class GiisMethodSeed
                 MaxObjects = null,
                 MaxXmlSize = null,
                 ConstraintsJson = """{"source":"documented"}""",
+            },
+            new GiisMethod
+            {
+                MethodName = "SendBatchEdit",
+                IsMutating = true,
+                MaxObjects = 100,
+                MaxXmlSize = 524000,
+                ConstraintsJson = """{"source":"documented","keeps_uin":true}""",
+            },
+            new GiisMethod
+            {
+                MethodName = "CheckBatchEdit",
+                IsMutating = false,
+                MaxObjects = null,
+                MaxXmlSize = null,
+                ConstraintsJson = """{"source":"documented"}""",
+            },
+            new GiisMethod
+            {
+                MethodName = "SendBatchReclassification",
+                IsMutating = true,
+                MaxObjects = 100,
+                MaxXmlSize = 524000,
+                ConstraintsJson = """{"source":"documented","new_uin":true,"parent_terminal":true}""",
+            },
+            new GiisMethod
+            {
+                MethodName = "CheckBatchReclassification",
+                IsMutating = false,
+                MaxObjects = null,
+                MaxXmlSize = null,
+                ConstraintsJson = """{"source":"documented"}""",
             });
     }
 }

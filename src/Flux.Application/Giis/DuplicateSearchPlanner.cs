@@ -14,6 +14,7 @@ namespace Flux.Application.Giis;
 public sealed class DuplicateSearchPlanner(
     IPlanStepRepository steps,
     IGiisRequestRepository requests,
+    IDiamondPacketCodes packets,
     IClock clock) : IGoalPlanner
 {
     /// <inheritdoc />
@@ -91,6 +92,21 @@ public sealed class DuplicateSearchPlanner(
 
         var children = hierarchy.SelectMany(ReadBatches);
         snapshot.Rows = DuplicateSearchRows.Collect(children);
+        snapshot.CadasNote = null;
+        if (snapshot.Rows.Count > 0)
+        {
+            try
+            {
+                var numbers = snapshot.Rows.Select(x => x.Description).Distinct(StringComparer.Ordinal).ToList();
+                var codes = await packets.GetDmdkCodesAsync(numbers, cancellationToken);
+                DuplicateSearchCadas.Apply(snapshot.Rows, codes);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                snapshot.CadasNote = "Не удалось прочитать ИНП CADAS.";
+            }
+        }
+
         snapshot.Ready = true;
         snapshot.Error = null;
         snapshot.Progress = null;
