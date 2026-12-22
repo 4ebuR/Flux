@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Flux.Application;
 using Flux.Domain;
@@ -118,12 +119,20 @@ public static class DuplicateSearchCadas
     /// <summary>Пакета с таким номером в CADAS нет.</summary>
     public const string None = "none";
 
+    /// <summary>Номер пакета CADAS. Description ГИИС — текст, Number в CADAS — int.</summary>
+    public static bool TryNumber(string? text, out int number) =>
+        int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out number);
+
+    /// <summary>Ключ словаря без ведущих нулей.</summary>
+    public static string NumberKey(int number) => number.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>Проставляет ИНП CADAS и вид сверки. Порядок строк не меняет.</summary>
     public static void Apply(IReadOnlyList<DuplicateSearchRow> rows, IReadOnlyDictionary<string, string?> codes)
     {
         foreach (var row in rows)
         {
-            if (!codes.TryGetValue(row.Description, out var code))
+            if (!TryNumber(row.Description, out var number)
+                || !codes.TryGetValue(NumberKey(number), out var code))
             {
                 row.CadasFound = false;
                 row.CadasInp = null;
@@ -170,7 +179,8 @@ public static class DuplicateSearchRows
             .ToHashSet(StringComparer.Ordinal);
         return rows
             .Where(x => duplicated.Contains(x.Description))
-            .OrderBy(x => x.Description, StringComparer.Ordinal)
+            .OrderBy(x => DuplicateSearchCadas.TryNumber(x.Description, out var number) ? number : int.MaxValue)
+            .ThenBy(x => x.Description, StringComparer.Ordinal)
             .ThenBy(x => x.Uin, StringComparer.Ordinal)
             .Select(x => new DuplicateSearchRow
             {

@@ -11,22 +11,25 @@ using Microsoft.Extensions.Options;
 namespace Flux.Infrastructure.Cadas;
 
 /// <summary>
-/// SQL к CADAS. Имена таблиц живут только здесь.
+/// SQL к CADAS, кроме dmdk.DiamondPacket. Пакеты пишет CadasDiamondPacket.
 /// </summary>
 public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSink, ILotOverlay
 {
     private readonly CadasOptions _options;
     private readonly ILogger<CadasTaskAdapter> _logger;
+    private readonly CadasDiamondPacket _packets;
     private readonly string _connectionString;
 
     /// <summary>Создаёт адаптер с строкой ConnectionStrings:CadasDb.</summary>
     public CadasTaskAdapter(
         IOptions<CadasOptions> options,
         ILogger<CadasTaskAdapter> logger,
+        CadasDiamondPacket packets,
         IConfiguration configuration)
     {
         _options = options.Value;
         _logger = logger;
+        _packets = packets;
         _connectionString = configuration.GetConnectionString("CadasDb")
             ?? throw new InvalidOperationException("ConnectionStrings:CadasDb не задан.");
     }
@@ -34,7 +37,6 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
     private const string TasksTable = "[dmdk].[Tasks]";
     private const string BoxesView = "[dmdk].[Boxes4BA]";
     private const string DiamondLotTable = "[dmdk].[DiamondLot]";
-    private const string DiamondPacketTable = "[dmdk].[DiamondPacket]";
     private const string ResultPackagesTable = "[Core].[ResultPackages]";
     private const string DiamondsView = "[dmdk].[Diamonds]";
     private const string LotsTable = "[Diamonds].[Lots]";
@@ -140,7 +142,7 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
         await UpsertDiamondLotAsync(connection, snapshot, lotGuid, cancellationToken);
         foreach (var packet in snapshot.Packets)
         {
-            await UpsertDiamondPacketAsync(connection, lotGuid, packet, cancellationToken);
+            await _packets.UpsertAsync(connection, lotGuid, packet, cancellationToken);
         }
 
         await using var cmd = connection.CreateCommand();
@@ -194,7 +196,7 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
 
         foreach (var packet in snapshot.Packets)
         {
-            await UpsertDiamondPacketAsync(connection, lotGuid, packet, cancellationToken);
+            await _packets.UpsertAsync(connection, lotGuid, packet, cancellationToken);
         }
     }
 
@@ -401,54 +403,6 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
             DateTime.TryParse(snapshot.BoxDate, CultureInfo.InvariantCulture, DateTimeStyles.None, out var bd)
                 ? bd
                 : DBNull.Value);
-        await cmd.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    private async Task UpsertDiamondPacketAsync(
-        SqlConnection connection,
-        Guid lotGuid,
-        LotLoadPacketSnapshot packet,
-        CancellationToken cancellationToken)
-    {
-        await using var cmd = connection.CreateCommand();
-        var packets = DiamondPacketTable;
-        cmd.CommandText = $"""
-            IF EXISTS (SELECT 1 FROM {packets} WHERE DiamondPacketGUID = @id)
-            BEGIN
-                UPDATE {packets}
-                SET DmdkCode = COALESCE(@inp, DmdkCode),
-                    Weight = @weight,
-                    UsedWeight = @used,
-                    DmdkLastError = CASE WHEN @inp IS NULL THEN @err ELSE NULL END,
-                    DmdkSyncState = CASE
-                        WHEN @inp IS NOT NULL THEN 100
-                        WHEN @err IS NOT NULL THEN 200
-                        ELSE DmdkSyncState
-                    END
-                WHERE DiamondPacketGUID = @id
-            END
-            ELSE
-            BEGIN
-                INSERT INTO {packets}
-                    (DiamondPacketGUID, DiamondLotGUID, Name, Number, Weight, UsedWeight, Qty,
-                     DmdkCode, DmdkLastError, DmdkSyncState, GoodTypeID, OwnershipID, PositionCode)
-                VALUES
-                    (@id, @lot, @name, @number, @weight, @used, @qty, @inp, @err,
-                     CASE WHEN @inp IS NOT NULL THEN 100 WHEN @err IS NOT NULL THEN 200 ELSE 0 END,
-                     3, @own, @position)
-            END
-            """;
-        cmd.Parameters.AddWithValue("@id", packet.PacketGuid);
-        cmd.Parameters.AddWithValue("@lot", lotGuid);
-        cmd.Parameters.AddWithValue("@name", (object?)packet.Name ?? (object)packet.PacketGuid.ToString("D"));
-        cmd.Parameters.AddWithValue("@number", (object?)packet.Number ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@weight", packet.WeightCt);
-        cmd.Parameters.AddWithValue("@used", packet.UsedWeightCt);
-        cmd.Parameters.AddWithValue("@qty", packet.Quantity);
-        cmd.Parameters.AddWithValue("@inp", (object?)packet.Inp ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@err", (object?)packet.LastError ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@own", (object?)packet.OwnershipId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@position", (object?)packet.ClassCode ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 }

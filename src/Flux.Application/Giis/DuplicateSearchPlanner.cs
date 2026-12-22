@@ -14,7 +14,7 @@ namespace Flux.Application.Giis;
 public sealed class DuplicateSearchPlanner(
     IPlanStepRepository steps,
     IGiisRequestRepository requests,
-    IDiamondPacketCodes packets,
+    ICadasDiamondPacket packets,
     IClock clock) : IGoalPlanner
 {
     /// <inheritdoc />

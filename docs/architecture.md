@@ -84,7 +84,7 @@ Flux **не** учётная система, **не** операторский R
 | Слой | Когда меняется |
 |---|---|
 | Ядро | Почти никогда. Новый тип цели не трогает workers и `giis_request`. |
-| Planner цели | LotLoad и поиск дубликатов (чтение ГИИС; поиск дубликатов ещё читает `DmdkCode` пакета, в CADAS не пишет). Другой тип — когда заказчик поставит его в очередь. |
+| Planner цели | LotLoad и поиск дубликатов (чтение ГИИС; поиск дубликатов ещё читает `DmdkCode` пакета по целому `Number`, в CADAS не пишет). Другой тип — когда заказчик поставит его в очередь. |
 | Адаптер поставщика | Новый источник задач или новый тип сущности CADAS. |
 | Адаптер метода ГИИС | Новый SOAP-метод или другой XML (бриллиант vs бокс алмазов). |
 
@@ -350,7 +350,7 @@ src/
   Flux.Application                    порты, GoalRunner, IGoalPlanner
   Flux.Infrastructure.Persistence     EF Core, FluxDb
   Flux.Infrastructure.Giis            SOAP, адаптеры методов
-  Flux.Infrastructure.Cadas           ITaskSource / IResultSink для CADAS
+  Flux.Infrastructure.Cadas           ITaskSource / IResultSink для CADAS; DiamondPacket — CadasDiamondPacket
   Flux.WorkerHost                     Inbound, ParentWatch, Planner tick, Sender, Check, Archive, Outbound, Health
 tests/
   Flux.UnitTests                      Planner, разбор Check, идемпотентность
