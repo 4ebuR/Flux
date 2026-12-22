@@ -27,6 +27,20 @@ public class DuplicateSearchRowsTests
     }
 
     [Fact]
+    public void Collect_OrdersByNumericPacketNumber()
+    {
+        var rows = DuplicateSearchRows.Collect(
+        [
+            new("10", "A", "Десять", 20000),
+            new("2", "B", "Два", 20000),
+            new("10", "C", "Десять ещё", 20000),
+            new("2", "D", "Два ещё", 20000),
+        ]);
+
+        Assert.Equal(["2", "2", "10", "10"], rows.Select(x => x.Description).ToArray());
+    }
+
+    [Fact]
     public void Apply_MarksMatchOtherAndEmpty()
     {
         var rows = new List<DuplicateSearchRow>
@@ -49,6 +63,23 @@ public class DuplicateSearchRowsTests
         Assert.Null(rows[2].CadasInp);
         Assert.Equal(DuplicateSearchCadas.None, rows[3].CadasMatch);
         Assert.False(rows[3].CadasFound);
+    }
+
+    [Fact]
+    public void Apply_MatchesLeadingZerosToIntNumber()
+    {
+        var rows = new List<DuplicateSearchRow>
+        {
+            new() { Description = "010", Uin = "A" },
+            new() { Description = "abc", Uin = "B" },
+        };
+        DuplicateSearchCadas.Apply(rows, new Dictionary<string, string?>
+        {
+            ["10"] = "A",
+        });
+
+        Assert.Equal(DuplicateSearchCadas.Match, rows[0].CadasMatch);
+        Assert.Equal(DuplicateSearchCadas.None, rows[1].CadasMatch);
     }
 
     [Fact]
@@ -310,7 +341,7 @@ public class DuplicateSearchPlannerTests
         }
     }
 
-    private sealed class PacketCodes : IDiamondPacketCodes
+    private sealed class PacketCodes : ICadasDiamondPacket
     {
         public Task<IReadOnlyDictionary<string, string?>> GetDmdkCodesAsync(
             IReadOnlyCollection<string> numbers,
