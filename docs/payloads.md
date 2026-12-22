@@ -83,6 +83,7 @@ Planner **не** перечитывает состав лота из CADAS на 
   "boxDate": "2026-03-01",
   "parentInp": "UIN_PARENT",
   "lastError": null,
+  "failedStage": null,
   "packets": [
     {
       "packetGuid": "P1",
@@ -103,7 +104,7 @@ Planner **не** перечитывает состав лота из CADAS на 
 }
 ```
 
-Пока ведомости нет, `parentInp` нет — цель `Waiting`. `lastError` на снимке — текст для Outbound; на пакете — `failure[]` Check (overlay `DiamondPacket.DmdkLastError`). Если JSON лота станет огромным — вынести пакеты в `goal_item` (план в database.md).
+Пока ведомости нет, `parentInp` нет — цель `Waiting`. `lastError` на снимке — текст бизнес-ошибки для Outbound и текст сбоя тика для экрана задач. `failedStage` — имя этапа, на котором упал тик; статус цели при этом остаётся `Executing`, в CADAS этот сбой пока не пишется. На пакете `lastError` — `failure[]` Check (overlay `DiamondPacket.DmdkLastError`). Если JSON лота станет огромным — вынести пакеты в `goal_item` (план в database.md).
 
 ### `plan_step.PlannedParamsJson` — вход **одного** SOAP
 

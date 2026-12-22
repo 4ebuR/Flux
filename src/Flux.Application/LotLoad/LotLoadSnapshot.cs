@@ -56,8 +56,11 @@ public sealed class LotLoadSnapshot
     /// <summary>Повторный SendBatch после проверки номера уже поставлен.</summary>
     public bool ChildRetryDispatched { get; set; }
 
-    /// <summary>Последняя бизнес-ошибка цели (для Outbound).</summary>
+    /// <summary>Последняя ошибка цели. Бизнес-ошибка уходит в Outbound; сбой тика пока только на экране.</summary>
     public string? LastError { get; set; }
+
+    /// <summary>Этап, на котором упал тик. Статус цели при этом остаётся Executing.</summary>
+    public string? FailedStage { get; set; }
 
     /// <summary>Пакеты (камни лота).</summary>
     public List<LotLoadPacketSnapshot> Packets { get; set; } = [];

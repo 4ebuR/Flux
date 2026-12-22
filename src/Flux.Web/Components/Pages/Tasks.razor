@@ -1,0 +1,300 @@
+@page "/"
+@implements IDisposable
+@using Flux.Application.Giis
+@using Flux.Application.LotLoad
+@using Flux.Domain.Enums
+@inject TaskScreenInquiry Inquiry
+@inject ScreenGate Screen
+
+<div class="page">
+    <div class="page-head">
+        <div>
+            <h1>Задачи</h1>
+            <p class="hint">Задачи из CADAS.</p>
+        </div>
+        <div class="page-actions">
+            <button type="button" class="btn ghost" @onclick="ReloadAsync">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                    <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                    <path d="M13.6 2.8v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                Обновить
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="error">@error</div>
+    }
+    else if (loaded && rows.Count == 0)
+    {
+        <div class="hint">Задач нет.</div>
+    }
+
+    <div class="card table-card request-table">
+        <table>
+            <thead>
+                <tr>
+                    <th>Задача</th>
+                    <th>Тип</th>
+                    <th>Задача CADAS / Ключ документа</th>
+                    <th>Статус</th>
+                    <th>Создана / обновлена</th>
+                    <th>Длительность</th>
+                    <th>Ошибка</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    <tr class="@(expandedId == row.Id ? "selected" : null)" @onclick="() => Toggle(row.Id)">
+                        <td>
+                            <span class="copy-line">
+                                <span>TASK-@row.SeqId</span>
+                                <CopyButton Text="@TaskLabel(row.SeqId)" />
+                            </span>
+                        </td>
+                        <td>@row.GoalType</td>
+                        <td>
+                            <span class="copy-line">
+                                <span>@GiisText.Short(row.TaskKey)</span>
+                                <CopyButton Text="@row.TaskKey" />
+                            </span>
+                            <span class="copy-line message-id">
+                                <span class="muted">@GiisText.Short(row.DocumentKey)</span>
+                                <CopyButton Text="@row.DocumentKey" />
+                            </span>
+                        </td>
+                        <td><span class="badge @StatusClass(row.Status)">@StatusText(row.Status)</span></td>
+                        <td>
+                            <span class="stack">
+                                <span>@row.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                                <span class="muted">@row.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</span>
+                            </span>
+                        </td>
+                        <td>@GiisDurationText.Format(row.UpdatedAt - row.CreatedAt)</td>
+                        <td class="error-cell">@row.Error</td>
+                        <td>
+                            <span class="row-actions">
+                                <span title="@(CanStop(row) ? "Остановить" : "Остановить можно, пока задача ждёт или выполняется")">
+                                    <button type="button" class="icon" aria-label="Остановить" @onclick="() => StopAsync(row)" @onclick:stopPropagation="true" disabled="@(!CanStop(row) || busy)">
+                                        <svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true">
+                                            <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4" />
+                                            <rect x="5.4" y="5.4" width="5.2" height="5.2" rx="0.6" fill="currentColor" />
+                                        </svg>
+                                    </button>
+                                </span>
+                            </span>
+                        </td>
+                    </tr>
+                    @if (expandedId == row.Id)
+                    {
+                        <tr class="stage-wrap" @onclick:stopPropagation="true">
+                            <td colspan="8">
+                                <table class="stage-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Этап</th>
+                                            <th>Описание</th>
+                                            <th>Статус</th>
+                                            <th>Начат / обновлён</th>
+                                            <th>Длительность</th>
+                                            <th>Ошибка</th>
+                                            <th>Действия</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var stage in row.Stages)
+                                        {
+                                            <tr>
+                                                <td>@stage.Name</td>
+                                                <td class="stage-desc">@stage.Description</td>
+                                                <td><span class="badge @StageClass(stage.Status)">@StageText(stage.Status)</span></td>
+                                                <td>
+                                                    <span class="stack">
+                                                        <span>@TimeText(stage.StartedAt)</span>
+                                                        <span class="muted">@TimeText(stage.UpdatedAt)</span>
+                                                    </span>
+                                                </td>
+                                                <td>@DurationText(stage)</td>
+                                                <td class="error-cell">@stage.Error</td>
+                                                <td>
+                                                    @if (stage.RequestSeqId is { } seq)
+                                                    {
+                                                        <a class="link" href="/main">REQ-@seq</a>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private SemaphoreSlim dbGate => Screen.Gate;
+    private List<TaskScreenRow> rows = [];
+    private Guid? expandedId;
+    private bool loaded;
+    private bool disposed;
+    private bool busy;
+    private string? error;
+    private PeriodicTimer? timer;
+    private CancellationTokenSource? loop;
+
+    protected override void OnInitialized()
+    {
+        loop = new CancellationTokenSource();
+        timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        _ = RunAsync(loop.Token);
+    }
+
+    private async Task RunAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ReloadAsync();
+            await RefreshLoop(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task RefreshLoop(CancellationToken cancellationToken)
+    {
+        if (timer is null)
+        {
+            return;
+        }
+
+        while (await timer.WaitForNextTickAsync(cancellationToken))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        await dbGate.WaitAsync();
+        try
+        {
+            rows = (await Inquiry.ListAsync()).ToList();
+            error = null;
+            loaded = true;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            dbGate.Release();
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void Toggle(Guid id) => expandedId = expandedId == id ? null : id;
+
+    private async Task StopAsync(TaskScreenRow row)
+    {
+        if (!CanStop(row))
+        {
+            return;
+        }
+
+        busy = true;
+        await dbGate.WaitAsync();
+        try
+        {
+            await Inquiry.StopAsync(row.Id);
+            rows = (await Inquiry.ListAsync()).ToList();
+            error = null;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            dbGate.Release();
+            busy = false;
+        }
+    }
+
+    private static bool CanStop(TaskScreenRow row) =>
+        row.Status is BusinessGoalStatus.Planning or BusinessGoalStatus.Executing or BusinessGoalStatus.Waiting;
+
+    private static string TaskLabel(long seqId) => "TASK-" + seqId.ToString();
+
+    private static string TimeText(DateTimeOffset? value) =>
+        value is { } at ? at.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") : "—";
+
+    private static string DurationText(TaskStageRow stage)
+    {
+        if (stage.StartedAt is not { } started || stage.UpdatedAt is not { } updated)
+        {
+            return "—";
+        }
+
+        return GiisDurationText.Format(updated - started);
+    }
+
+    private static string StatusText(BusinessGoalStatus status) => status switch
+    {
+        BusinessGoalStatus.Waiting => "Ждёт",
+        BusinessGoalStatus.Planning or BusinessGoalStatus.Executing => "Выполняется",
+        BusinessGoalStatus.Completed => "Готово",
+        BusinessGoalStatus.Failed => "Ошибка",
+        BusinessGoalStatus.Stopped => "Остановлено",
+        _ => status.ToString(),
+    };
+
+    private static string StatusClass(BusinessGoalStatus status) => status switch
+    {
+        BusinessGoalStatus.Waiting => "s-new",
+        BusinessGoalStatus.Planning or BusinessGoalStatus.Executing => "s-run",
+        BusinessGoalStatus.Completed => "s-ok",
+        BusinessGoalStatus.Failed => "s-err",
+        BusinessGoalStatus.Stopped => "s-stop",
+        _ => "s-new",
+    };
+
+    private static string StageText(TaskStageStatus status) => status switch
+    {
+        TaskStageStatus.Waiting => "Ожидает",
+        TaskStageStatus.Running => "Выполняется",
+        TaskStageStatus.Done => "Готово",
+        TaskStageStatus.Error => "Ошибка",
+        TaskStageStatus.Skipped => "Пропущен",
+        _ => status.ToString(),
+    };
+
+    private static string StageClass(TaskStageStatus status) => status switch
+    {
+        TaskStageStatus.Waiting => "s-new",
+        TaskStageStatus.Running => "s-run",
+        TaskStageStatus.Done => "s-ok",
+        TaskStageStatus.Error => "s-err",
+        TaskStageStatus.Skipped => "s-stop",
+        _ => "s-new",
+    };
+
+    public void Dispose()
+    {
+        disposed = true;
+        loop?.Cancel();
+        timer?.Dispose();
+        loop?.Dispose();
+        _ = disposed;
+    }
+}

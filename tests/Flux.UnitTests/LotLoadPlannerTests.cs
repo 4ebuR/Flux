@@ -343,6 +343,62 @@ public class LotLoadPlannerTests
         Assert.Equal(1, fx.Steps.Items.Count(s => s.MethodName == GiisMethodPair.SendBatch));
     }
 
+    [Fact]
+    public async Task Progress_PacketWriteThrows_KeepsExecutingAndStoresStageError()
+    {
+        var snapshot = new LotLoadSnapshot
+        {
+            TaskGuid = "t1",
+            LotGuid = Guid.NewGuid().ToString("D"),
+            ParentInp = "UIN_PARENT",
+            OverlayLotDone = true,
+            Packets = [Packet("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", 0.5m)],
+        };
+        var goal = Goal(snapshot);
+        goal.Status = BusinessGoalStatus.Executing;
+        var fx = new PlannerFakes();
+        fx.Overlay.PacketError = new InvalidOperationException("SqlException: неверный тип параметра Weight");
+        fx.Steps.Items.Add(GetStep(goal.Id));
+
+        await fx.Planner.ProgressAsync(goal);
+
+        var after = LotLoadSnapshot.Parse(goal.TargetParamsJson);
+        Assert.Equal(BusinessGoalStatus.Executing, goal.Status);
+        Assert.Equal(LotLoadStageNames.Packets, after.FailedStage);
+        Assert.Contains("неверный тип параметра Weight", after.LastError, StringComparison.Ordinal);
+        Assert.False(after.OverlayPacketsDone);
+        Assert.True(after.ObservedWeightApplied);
+        Assert.DoesNotContain(fx.Steps.Items, s => s.MethodName == GiisMethodPair.SendBatch);
+    }
+
+    [Fact]
+    public async Task Progress_AfterTickFailure_ClearsErrorWhenWriteSucceeds()
+    {
+        var snapshot = new LotLoadSnapshot
+        {
+            TaskGuid = "t1",
+            LotGuid = Guid.NewGuid().ToString("D"),
+            ParentInp = "UIN_PARENT",
+            OverlayLotDone = true,
+            ObservedWeightApplied = true,
+            LastError = "SqlException: неверный тип параметра Weight",
+            FailedStage = LotLoadStageNames.Packets,
+            Packets = [Packet("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", 0.5m)],
+        };
+        var goal = Goal(snapshot);
+        goal.Status = BusinessGoalStatus.Executing;
+        var fx = new PlannerFakes();
+        fx.Steps.Items.Add(GetStep(goal.Id));
+
+        await fx.Planner.ProgressAsync(goal);
+
+        var after = LotLoadSnapshot.Parse(goal.TargetParamsJson);
+        Assert.Null(after.LastError);
+        Assert.Null(after.FailedStage);
+        Assert.True(after.OverlayPacketsDone);
+        Assert.Contains(fx.Steps.Items, s => s.MethodName == GiisMethodPair.SendBatch);
+    }
+
     private static BusinessGoal Goal(LotLoadSnapshot snapshot) =>
         new()
         {
@@ -438,6 +494,7 @@ public class LotLoadPlannerTests
     {
         public int LotWrites { get; private set; }
         public int PacketWrites { get; private set; }
+        public Exception? PacketError { get; set; }
 
         public Task WriteParentLotAsync(string snapshotJson, CancellationToken cancellationToken = default)
         {
@@ -448,6 +505,11 @@ public class LotLoadPlannerTests
         public Task WritePacketsAsync(string snapshotJson, CancellationToken cancellationToken = default)
         {
             PacketWrites++;
+            if (PacketError is not null)
+            {
+                throw PacketError;
+            }
+
             return Task.CompletedTask;
         }
     }
@@ -518,6 +580,11 @@ public class LotLoadPlannerTests
 
         public Task<PlanStep?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
+
+        public Task<IReadOnlyList<PlanStep>> ListByGoalIdsAsync(
+            IReadOnlyCollection<Guid> businessGoalIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PlanStep>>([]);
 
         public Task<IReadOnlyList<PlanStep>> ListByGoalIdAsync(
             Guid businessGoalId,
@@ -590,6 +657,11 @@ public class LotLoadPlannerTests
 
         public Task AddErrorAsync(GiisRequestError error, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
+
+        public Task<IReadOnlyList<GiisStepRequest>> ListByPlanStepIdsAsync(
+            IReadOnlyCollection<Guid> planStepIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<GiisStepRequest>>([]);
 
         public Task<IReadOnlyList<GiisRequestError>> ListErrorsAsync(
             Guid gisRequestId,

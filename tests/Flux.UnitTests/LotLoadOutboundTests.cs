@@ -62,6 +62,11 @@ public class LotLoadOutboundTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<BusinessGoal>>(items.Where(x => x.Status == status).Take(take).ToList());
 
+        public Task<IReadOnlyList<BusinessGoal>> ListSupplierAsync(
+            int take,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<BusinessGoal>>([]);
+
         public Task<IReadOnlyList<BusinessGoal>> ListByGoalTypeAsync(
             string goalType,
             int take,

@@ -40,134 +40,157 @@ public sealed class LotLoadPlanner(
         }
 
         var now = clock.UtcNow;
-        var existing = await steps.ListByGoalIdAsync(goal.Id, cancellationToken);
-        if (existing.Any(s => s.Status is PlanStepStatus.Planned or PlanStepStatus.Dispatched))
+        var stage = snapshot.OverlayLotDone ? LotLoadStageNames.GetBatch : LotLoadStageNames.LotOverlay;
+        try
         {
-            return;
-        }
-
-        if (!snapshot.OverlayLotDone)
-        {
-            await overlay.WriteParentLotAsync(snapshot.ToJson(), cancellationToken);
-            snapshot.OverlayLotDone = true;
-            SaveSnapshot(goal, snapshot, now);
-        }
-
-        var getStep = existing.FirstOrDefault(s => s.MethodName == GiisMethodPair.SendGetBatch);
-        if (getStep is null)
-        {
-            await DispatchGetAsync(goal, snapshot, now, cancellationToken);
-            return;
-        }
-
-        if (getStep.Status == PlanStepStatus.Failed)
-        {
-            Fail(goal, snapshot, now, "SendGetBatch failed");
-            return;
-        }
-
-        if (getStep.Status != PlanStepStatus.Completed)
-        {
-            return;
-        }
-
-        if (!snapshot.ObservedWeightApplied)
-        {
-            if (!TryApplyGetWeight(snapshot, getStep.ObservedResultJson))
+            var existing = await steps.ListByGoalIdAsync(goal.Id, cancellationToken);
+            if (existing.Any(s => s.Status is PlanStepStatus.Planned or PlanStepStatus.Dispatched))
             {
-                Fail(goal, snapshot, now, "Массы в ГИИС недостаточно для создания ИНП");
                 return;
             }
 
-            snapshot.ObservedWeightApplied = true;
-            SaveSnapshot(goal, snapshot, now);
-            await EnsureParentBatchAsync(goal, snapshot, TryReadWeight(getStep.ObservedResultJson), now, cancellationToken);
-        }
+            ClearTickFailure(goal, snapshot, now);
 
-        if (!snapshot.OverlayPacketsDone)
-        {
-            await overlay.WritePacketsAsync(snapshot.ToJson(), cancellationToken);
-            snapshot.OverlayPacketsDone = true;
-            SaveSnapshot(goal, snapshot, now);
-        }
-
-        var applied = ApplySendOutcomes(snapshot, existing);
-        if (applied.Count > 0)
-        {
-            await overlay.WritePacketsAsync(snapshot.ToJson(), cancellationToken);
-            await RecordPacketLineageAsync(goal, snapshot, applied, now, cancellationToken);
-            SaveSnapshot(goal, snapshot, now);
-        }
-
-        var pending = OpenPackets(snapshot);
-        if (pending.Count == 0)
-        {
-            goal.Status = BusinessGoalStatus.Completed;
-            SaveSnapshot(goal, snapshot, now);
-            return;
-        }
-
-        if (!existing.Any(s => s.MethodName == GiisMethodPair.SendBatch))
-        {
-            await DispatchSendWaveAsync(goal, snapshot, pending, existing, now, cancellationToken);
-            return;
-        }
-
-        if (!snapshot.ChildLookupDone)
-        {
-            var lookup = await EnsureChildLookupAsync(goal, snapshot, existing, now, cancellationToken);
-            if (lookup == ChildLookup.Failed)
+            if (!snapshot.OverlayLotDone)
             {
-                Fail(goal, snapshot, now, "Не удалось прочитать детей ведомости");
-                return;
-            }
-
-            if (lookup == ChildLookup.Waiting)
-            {
-                goal.Status = BusinessGoalStatus.Executing;
+                stage = LotLoadStageNames.LotOverlay;
+                await overlay.WriteParentLotAsync(snapshot.ToJson(), cancellationToken);
+                snapshot.OverlayLotDone = true;
                 SaveSnapshot(goal, snapshot, now);
+            }
+
+            var getStep = existing.FirstOrDefault(s => s.MethodName == GiisMethodPair.SendGetBatch);
+            if (getStep is null)
+            {
+                stage = LotLoadStageNames.GetBatch;
+                await DispatchGetAsync(goal, snapshot, now, cancellationToken);
                 return;
             }
 
-            var found = ApplyChildMatches(snapshot, existing);
-            snapshot.ChildLookupDone = true;
-            if (found.Count > 0 || snapshot.Packets.Any(packet => packet.RegistrationBlocked))
+            if (getStep.Status == PlanStepStatus.Failed)
             {
+                Fail(goal, snapshot, now, "SendGetBatch failed");
+                return;
+            }
+
+            if (getStep.Status != PlanStepStatus.Completed)
+            {
+                return;
+            }
+
+            if (!snapshot.ObservedWeightApplied)
+            {
+                stage = LotLoadStageNames.Mass;
+                if (!TryApplyGetWeight(snapshot, getStep.ObservedResultJson))
+                {
+                    Fail(goal, snapshot, now, "Массы в ГИИС недостаточно для создания ИНП");
+                    return;
+                }
+
+                snapshot.ObservedWeightApplied = true;
+                SaveSnapshot(goal, snapshot, now);
+                await EnsureParentBatchAsync(goal, snapshot, TryReadWeight(getStep.ObservedResultJson), now, cancellationToken);
+            }
+
+            if (!snapshot.OverlayPacketsDone)
+            {
+                stage = LotLoadStageNames.Packets;
                 await overlay.WritePacketsAsync(snapshot.ToJson(), cancellationToken);
+                snapshot.OverlayPacketsDone = true;
+                SaveSnapshot(goal, snapshot, now);
             }
 
-            if (found.Count > 0)
+            stage = LotLoadStageNames.CheckSend;
+            var applied = ApplySendOutcomes(snapshot, existing);
+            if (applied.Count > 0)
             {
-                await RecordPacketLineageAsync(goal, snapshot, found, now, cancellationToken);
+                stage = LotLoadStageNames.Packets;
+                await overlay.WritePacketsAsync(snapshot.ToJson(), cancellationToken);
+                await RecordPacketLineageAsync(goal, snapshot, applied, now, cancellationToken);
+                SaveSnapshot(goal, snapshot, now);
             }
 
-            SaveSnapshot(goal, snapshot, now);
-            pending = OpenPackets(snapshot);
+            var pending = OpenPackets(snapshot);
             if (pending.Count == 0)
             {
                 goal.Status = BusinessGoalStatus.Completed;
                 SaveSnapshot(goal, snapshot, now);
                 return;
             }
-        }
 
-        var sendable = pending.Where(p => !p.RegistrationBlocked).ToList();
-        if (sendable.Count == 0)
+            if (!existing.Any(s => s.MethodName == GiisMethodPair.SendBatch))
+            {
+                stage = LotLoadStageNames.Send;
+                await DispatchSendWaveAsync(goal, snapshot, pending, existing, now, cancellationToken);
+                return;
+            }
+
+            if (!snapshot.ChildLookupDone)
+            {
+                stage = LotLoadStageNames.Lookup;
+                var lookup = await EnsureChildLookupAsync(goal, snapshot, existing, now, cancellationToken);
+                if (lookup == ChildLookup.Failed)
+                {
+                    Fail(goal, snapshot, now, "Не удалось прочитать детей ведомости");
+                    return;
+                }
+
+                if (lookup == ChildLookup.Waiting)
+                {
+                    goal.Status = BusinessGoalStatus.Executing;
+                    SaveSnapshot(goal, snapshot, now);
+                    return;
+                }
+
+                var found = ApplyChildMatches(snapshot, existing);
+                snapshot.ChildLookupDone = true;
+                if (found.Count > 0 || snapshot.Packets.Any(packet => packet.RegistrationBlocked))
+                {
+                    await overlay.WritePacketsAsync(snapshot.ToJson(), cancellationToken);
+                }
+
+                if (found.Count > 0)
+                {
+                    await RecordPacketLineageAsync(goal, snapshot, found, now, cancellationToken);
+                }
+
+                SaveSnapshot(goal, snapshot, now);
+                pending = OpenPackets(snapshot);
+                if (pending.Count == 0)
+                {
+                    goal.Status = BusinessGoalStatus.Completed;
+                    SaveSnapshot(goal, snapshot, now);
+                    return;
+                }
+            }
+
+            var sendable = pending.Where(p => !p.RegistrationBlocked).ToList();
+            if (sendable.Count == 0)
+            {
+                var detail = pending.Select(p => p.LastError).FirstOrDefault(e => !string.IsNullOrWhiteSpace(e));
+                Fail(goal, snapshot, now, detail ?? "Номер пакета найден в ГИИС больше одного раза");
+                return;
+            }
+
+            if (snapshot.ChildRetryDispatched)
+            {
+                var detail = sendable.Select(p => p.LastError).FirstOrDefault(e => !string.IsNullOrWhiteSpace(e));
+                Fail(goal, snapshot, now, detail ?? "SendBatch failed");
+                return;
+            }
+
+            stage = LotLoadStageNames.Send;
+            snapshot.ChildRetryDispatched = true;
+            await DispatchSendWaveAsync(goal, snapshot, sendable, existing, now, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            var detail = pending.Select(p => p.LastError).FirstOrDefault(e => !string.IsNullOrWhiteSpace(e));
-            Fail(goal, snapshot, now, detail ?? "Номер пакета найден в ГИИС больше одного раза");
-            return;
+            throw;
         }
-
-        if (snapshot.ChildRetryDispatched)
+        catch (Exception ex)
         {
-            var detail = sendable.Select(p => p.LastError).FirstOrDefault(e => !string.IsNullOrWhiteSpace(e));
-            Fail(goal, snapshot, now, detail ?? "SendBatch failed");
-            return;
+            RecordTickFailure(goal, snapshot, stage, ex, now);
         }
-
-        snapshot.ChildRetryDispatched = true;
-        await DispatchSendWaveAsync(goal, snapshot, sendable, existing, now, cancellationToken);
     }
 
     private async Task<bool> DispatchSendWaveAsync(
@@ -668,8 +691,46 @@ public sealed class LotLoadPlanner(
     private static void Fail(BusinessGoal goal, LotLoadSnapshot snapshot, DateTimeOffset now, string error)
     {
         snapshot.LastError = error;
+        snapshot.FailedStage = null;
         goal.Status = BusinessGoalStatus.Failed;
         SaveSnapshot(goal, snapshot, now);
+    }
+
+    private static void ClearTickFailure(BusinessGoal goal, LotLoadSnapshot snapshot, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(snapshot.FailedStage))
+        {
+            return;
+        }
+
+        snapshot.LastError = null;
+        snapshot.FailedStage = null;
+        SaveSnapshot(goal, snapshot, now);
+    }
+
+    private static void RecordTickFailure(
+        BusinessGoal goal,
+        LotLoadSnapshot snapshot,
+        string stage,
+        Exception ex,
+        DateTimeOffset now)
+    {
+        snapshot.LastError = TickErrorText(ex);
+        snapshot.FailedStage = stage;
+        SaveSnapshot(goal, snapshot, now);
+    }
+
+    private static string TickErrorText(Exception ex)
+    {
+        var text = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message.Trim();
+        if (ex.InnerException is { } inner
+            && !string.IsNullOrWhiteSpace(inner.Message)
+            && !text.Contains(inner.Message.Trim(), StringComparison.Ordinal))
+        {
+            text = text + " " + inner.Message.Trim();
+        }
+
+        return text;
     }
 
     private static void SaveSnapshot(BusinessGoal goal, LotLoadSnapshot snapshot, DateTimeOffset now)

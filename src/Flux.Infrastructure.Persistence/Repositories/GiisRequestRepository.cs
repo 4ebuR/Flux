@@ -263,6 +263,47 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
         return query;
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<GiisStepRequest>> ListByPlanStepIdsAsync(
+        IReadOnlyCollection<Guid> planStepIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (planStepIds.Count == 0)
+        {
+            return [];
+        }
+
+        var live = await db.GiisRequests
+            .AsNoTracking()
+            .Where(x => x.PlanStepId != null && planStepIds.Contains(x.PlanStepId.Value))
+            .Select(x => new GiisStepRequest(
+                x.Id,
+                x.SeqId,
+                x.PlanStepId!.Value,
+                x.Status,
+                x.MessageId,
+                x.ErrorCode,
+                x.ErrorInfoJson,
+                x.CreatedAt,
+                x.UpdatedAt))
+            .ToListAsync(cancellationToken);
+        var archived = await db.GiisRequestArchives
+            .AsNoTracking()
+            .Where(x => x.PlanStepId != null && planStepIds.Contains(x.PlanStepId.Value))
+            .Select(x => new GiisStepRequest(
+                x.Id,
+                x.SeqId,
+                x.PlanStepId!.Value,
+                x.Status,
+                x.MessageId,
+                x.ErrorCode,
+                x.ErrorInfoJson,
+                x.CreatedAt,
+                x.UpdatedAt))
+            .ToListAsync(cancellationToken);
+        return live.Concat(archived).ToList();
+    }
+
     /// <summary>Пустой поиск подходит. Непустой текст без номера и messageId не подходит ни одной строке.</summary>
     private static bool TryParseIdentity(string? search, out long? seq, out Guid? messageId)
     {
