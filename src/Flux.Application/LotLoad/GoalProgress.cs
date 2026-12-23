@@ -17,10 +17,16 @@ public sealed class GoalProgress(
     /// <summary>Прогоняет все активные цели известных типов.</summary>
     public async Task<int> TickAsync(int take, CancellationToken cancellationToken = default)
     {
+        var types = planners.Select(p => p.GoalType).Distinct(StringComparer.Ordinal).ToList();
+        if (types.Count == 0)
+        {
+            return 0;
+        }
+
         var progressed = 0;
         foreach (var status in new[] { BusinessGoalStatus.Planning, BusinessGoalStatus.Executing })
         {
-            var due = await goals.ListByStatusAsync(status, take, cancellationToken);
+            var due = await goals.ListByStatusAndTypesAsync(status, types, take, cancellationToken);
             foreach (var goal in due)
             {
                 var planner = planners.FirstOrDefault(p =>

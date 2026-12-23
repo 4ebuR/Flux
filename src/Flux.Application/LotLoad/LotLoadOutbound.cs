@@ -24,6 +24,16 @@ public sealed class LotLoadOutbound(IBusinessGoalRepository goals, IResultSink r
                     continue;
                 }
 
+                if (snapshot.HoldWriteBack)
+                {
+                    snapshot.WriteBackDone = true;
+                    goal.TargetParamsJson = snapshot.ToJson();
+                    goal.UpdatedAt = clock.UtcNow;
+                    await goals.UpdateAsync(goal, cancellationToken);
+                    published++;
+                    continue;
+                }
+
                 await results.PublishAsync(
                     new GoalPublishRequest(
                         GoalTypes.LotLoad,

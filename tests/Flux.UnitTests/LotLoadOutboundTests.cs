@@ -32,6 +32,30 @@ public class LotLoadOutboundTests
         Assert.True(LotLoadSnapshot.Parse(goal.TargetParamsJson).WriteBackDone);
     }
 
+    [Fact]
+    public async Task Publish_HoldWriteBack_DoesNotCallCadas()
+    {
+        var goal = new BusinessGoal
+        {
+            Id = Guid.NewGuid(),
+            GoalType = GoalTypes.LotLoad,
+            Status = BusinessGoalStatus.Failed,
+            TargetParamsJson = new LotLoadSnapshot
+            {
+                TaskGuid = Guid.NewGuid().ToString("D"),
+                LotGuid = Guid.NewGuid().ToString("D"),
+                LastError = "Пакеты не найдены.",
+                HoldWriteBack = true,
+            }.ToJson(),
+        };
+        var results = new FakeResults();
+        var outbound = new LotLoadOutbound(new FakeGoals([goal]), results, new FakeClock());
+        var n = await outbound.PublishFinishedAsync(10);
+        Assert.Equal(1, n);
+        Assert.Null(results.Last);
+        Assert.True(LotLoadSnapshot.Parse(goal.TargetParamsJson).WriteBackDone);
+    }
+
     private sealed class FakeClock : IClock
     {
         public DateTimeOffset UtcNow => new(2026, 9, 16, 12, 0, 0, TimeSpan.Zero);
@@ -80,6 +104,14 @@ public class LotLoadOutboundTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<BusinessGoal>>(
                 items.Where(x => x.GoalType == goalType && x.Status == status).Take(take).ToList());
+
+        public Task<IReadOnlyList<BusinessGoal>> ListByStatusAndTypesAsync(
+            BusinessGoalStatus status,
+            IReadOnlyCollection<string> goalTypes,
+            int take,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<BusinessGoal>>(
+                items.Where(x => x.Status == status && goalTypes.Contains(x.GoalType)).Take(take).ToList());
 
         public Task UpdateAsync(BusinessGoal goal, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;

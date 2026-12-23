@@ -534,27 +534,19 @@ a.link {
 
 a.link:hover { text-decoration: underline; }
 
-tr.stage-wrap > td {
+tr.stage-row td {
   background: #f7f9fb;
-  padding: 8px 12px 16px 36px;
+}
+
+tr.stage-row td.stage-name {
+  padding-left: 28px;
+  font-weight: 600;
+}
+
+tr.stage-row td.stage-result {
   white-space: normal;
+  max-width: 420px;
 }
-
-.stage-table {
-  width: 100%;
-  min-width: 0;
-  background: #fff;
-  border: 1px solid #e6eaee;
-}
-
-.stage-table thead th,
-.stage-table tbody td {
-  position: static;
-  z-index: auto;
-  box-shadow: none;
-}
-
-.stage-table .stage-desc { white-space: normal; max-width: 360px; }
 
 td.error-cell {
   white-space: normal;

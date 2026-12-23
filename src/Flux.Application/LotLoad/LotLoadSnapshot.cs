@@ -62,6 +62,15 @@ public sealed class LotLoadSnapshot
     /// <summary>Этап, на котором упал тик. Статус цели при этом остаётся Executing.</summary>
     public string? FailedStage { get; set; }
 
+    /// <summary>Сколько камней лота прочитано при захвате, включая статус 100.</summary>
+    public int DiamondFoundCount { get; set; }
+
+    /// <summary>Сколько камней пропущено из-за DiamondState 100.</summary>
+    public int DiamondSkippedStateCount { get; set; }
+
+    /// <summary>Не писать отказ в CADAS. Сейчас так держим «пакеты не найдены».</summary>
+    public bool HoldWriteBack { get; set; }
+
     /// <summary>Пакеты (камни лота).</summary>
     public List<LotLoadPacketSnapshot> Packets { get; set; } = [];
 

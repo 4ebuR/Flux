@@ -24,10 +24,10 @@ public enum TaskStageStatus
     Skipped = 4,
 }
 
-/// <summary>Одна строка вложенной таблицы этапов.</summary>
+/// <summary>Одна строка этапа на экране задач.</summary>
 public sealed record TaskStageRow(
     string Name,
-    string Description,
+    string Result,
     TaskStageStatus Status,
     DateTimeOffset? StartedAt,
     DateTimeOffset? UpdatedAt,
@@ -56,20 +56,22 @@ public static class LotLoadTaskStages
         var massError = failed && Contains(snapshot.LastError, "масс");
         var getError = failed && Contains(snapshot.LastError, "SendGetBatch");
         var lookupError = failed && Contains(snapshot.LastError, "детей");
+        var missingPackets = LotLoadPacketFacts.MissingPacketsError(snapshot) is not null
+            || Contains(snapshot.LastError, "Пакеты не найдены");
 
         return ApplyTickFailure(
             goal,
             snapshot,
             [
-                Claim(goal),
+                Claim(goal, snapshot),
                 Parent(goal, snapshot, get),
-                LotOverlay(goal, snapshot, get, failed, stopped),
-                GetBatch(goal, get, getRequest, getError, snapshot.LastError),
-                Mass(goal, snapshot, get, massError, failed, stopped),
-                Packets(goal, snapshot, get, sends, failed, stopped),
-                Send(goal, snapshot, sends, sendRequests, failed, stopped),
-                CheckSend(goal, snapshot, sends, sendRequests, failed, stopped),
-                Lookup(goal, snapshot, sends, lookups, lookupRequests, lookupError, completed, failed, stopped),
+                LotOverlay(goal, snapshot, get, failed, stopped, missingPackets),
+                GetBatch(goal, snapshot, get, getRequest, getError, snapshot.LastError, missingPackets, failed, stopped),
+                Mass(goal, snapshot, get, massError, failed, stopped, missingPackets),
+                Packets(goal, snapshot, get, sends, failed, stopped, missingPackets),
+                Send(goal, snapshot, sends, sendRequests, failed, stopped, completed, missingPackets),
+                CheckSend(goal, snapshot, sends, sendRequests, failed, stopped, completed, missingPackets),
+                Lookup(goal, snapshot, sends, lookups, lookupRequests, lookupError, completed, failed, stopped, missingPackets),
                 Close(goal, snapshot),
             ]);
     }
@@ -99,10 +101,10 @@ public static class LotLoadTaskStages
             .ToList();
     }
 
-    private static TaskStageRow Claim(BusinessGoal goal) =>
+    private static TaskStageRow Claim(BusinessGoal goal, LotLoadSnapshot snapshot) =>
         new(
             LotLoadStageNames.Claim,
-            "Задача взята из CADAS, статус 1015.",
+            LotLoadPacketFacts.ClaimResult(snapshot),
             TaskStageStatus.Done,
             goal.CreatedAt,
             goal.CreatedAt,
@@ -139,7 +141,8 @@ public static class LotLoadTaskStages
         LotLoadSnapshot snapshot,
         PlanStep? get,
         bool failed,
-        bool stopped)
+        bool stopped,
+        bool missingPackets)
     {
         if (snapshot.OverlayLotDone)
         {
@@ -151,6 +154,11 @@ public static class LotLoadTaskStages
                 get?.CreatedAt ?? goal.UpdatedAt,
                 null,
                 null);
+        }
+
+        if (missingPackets && failed)
+        {
+            return Skipped(LotLoadStageNames.LotOverlay, "Запись лота не выполнялась: пакетов нет.", goal.UpdatedAt);
         }
 
         return OpenStage(
@@ -166,13 +174,27 @@ public static class LotLoadTaskStages
 
     private static TaskStageRow GetBatch(
         BusinessGoal goal,
+        LotLoadSnapshot snapshot,
         PlanStep? get,
         GiisStepRequest? request,
         bool goalError,
-        string? lastError)
+        string? lastError,
+        bool missingPackets,
+        bool failed,
+        bool stopped)
     {
         if (get is null)
         {
+            if (missingPackets && (failed || goal.Status == BusinessGoalStatus.Completed))
+            {
+                return Skipped(LotLoadStageNames.GetBatch, "Чтение ведомости не выполнялось: пакетов нет.", goal.UpdatedAt);
+            }
+
+            if (stopped)
+            {
+                return Skipped(LotLoadStageNames.GetBatch, "Чтение ведомости не выполнялось: задача остановлена.", goal.UpdatedAt);
+            }
+
             return new(
                 LotLoadStageNames.GetBatch,
                 "SendGetBatch по ИНП родительской ведомости.",
@@ -192,9 +214,12 @@ public static class LotLoadTaskStages
             status = TaskStageStatus.Error;
         }
 
+        var result = status == TaskStageStatus.Done
+            ? "Ведомость прочитана в ГИИС."
+            : "SendGetBatch по ИНП родительской ведомости.";
         return new(
             LotLoadStageNames.GetBatch,
-            "SendGetBatch по ИНП родительской ведомости.",
+            result,
             status,
             get.CreatedAt,
             get.UpdatedAt,
@@ -208,7 +233,8 @@ public static class LotLoadTaskStages
         PlanStep? get,
         bool massError,
         bool failed,
-        bool stopped)
+        bool stopped,
+        bool missingPackets)
     {
         if (snapshot.ObservedWeightApplied)
         {
@@ -222,13 +248,18 @@ public static class LotLoadTaskStages
                 null);
         }
 
+        if (missingPackets && (failed || goal.Status == BusinessGoalStatus.Completed) && get is null)
+        {
+            return Skipped(LotLoadStageNames.Mass, "Проверка массы не выполнялась: пакетов нет.", goal.UpdatedAt);
+        }
+
         var ready = get?.Status == PlanStepStatus.Completed;
         return OpenStage(
             goal,
             LotLoadStageNames.Mass,
             "Сверяем массу ведомости в ГИИС.",
             ready,
-            massError || (failed && ready && !snapshot.OverlayPacketsDone),
+            massError || (failed && ready && !snapshot.OverlayPacketsDone && !missingPackets),
             stopped,
             massError || failed ? snapshot.LastError : null,
             get?.UpdatedAt ?? goal.UpdatedAt);
@@ -240,14 +271,44 @@ public static class LotLoadTaskStages
         PlanStep? get,
         IReadOnlyList<PlanStep> sends,
         bool failed,
-        bool stopped)
+        bool stopped,
+        bool missingPackets)
     {
+        if (missingPackets && (failed || goal.Status == BusinessGoalStatus.Completed || snapshot.Packets.Count == 0))
+        {
+            var error = snapshot.LastError ?? LotLoadPacketFacts.MissingPacketsError(snapshot);
+            return new(
+                LotLoadStageNames.Packets,
+                error ?? "Пакеты не найдены.",
+                TaskStageStatus.Error,
+                goal.CreatedAt,
+                goal.UpdatedAt,
+                error,
+                null);
+        }
+
         if (snapshot.OverlayPacketsDone)
         {
             var doneAt = sends.Count > 0 ? sends.Min(x => x.CreatedAt) : goal.UpdatedAt;
+            var withInp = LotLoadPacketFacts.AlreadyWithInp(snapshot);
+            var result = "Записано пакетов: " + snapshot.Packets.Count + ".";
+            if (snapshot.DiamondSkippedStateCount > 0)
+            {
+                result += " Пропущено по статусу 100: " + snapshot.DiamondSkippedStateCount + ".";
+            }
+
+            if (withInp == snapshot.Packets.Count && snapshot.Packets.Count > 0)
+            {
+                result += " У всех пакетов уже есть ИНП.";
+            }
+            else if (withInp > 0)
+            {
+                result += " Уже с ИНП: " + withInp + ".";
+            }
+
             return new(
                 LotLoadStageNames.Packets,
-                "Строки пакетов записаны.",
+                result,
                 TaskStageStatus.Done,
                 get?.UpdatedAt,
                 doneAt,
@@ -273,10 +334,35 @@ public static class LotLoadTaskStages
         IReadOnlyList<PlanStep> sends,
         IReadOnlyList<GiisStepRequest> requests,
         bool failed,
-        bool stopped)
+        bool stopped,
+        bool completed,
+        bool missingPackets)
     {
         if (sends.Count == 0)
         {
+            if (missingPackets)
+            {
+                return Skipped(LotLoadStageNames.Send, "Регистрация не выполнялась: пакетов нет.", goal.UpdatedAt);
+            }
+
+            if ((completed || snapshot.OverlayPacketsDone)
+                && snapshot.Packets.Count > 0
+                && snapshot.Packets.All(packet => !string.IsNullOrWhiteSpace(packet.Inp)))
+            {
+                return Skipped(
+                    LotLoadStageNames.Send,
+                    "Регистрация не нужна: у всех пакетов уже есть ИНП.",
+                    goal.UpdatedAt);
+            }
+
+            if (failed || stopped)
+            {
+                return Skipped(
+                    LotLoadStageNames.Send,
+                    failed ? "Регистрация не выполнялась." : "Регистрация не выполнялась: задача остановлена.",
+                    goal.UpdatedAt);
+            }
+
             return OpenStage(
                 goal,
                 LotLoadStageNames.Send,
@@ -331,7 +417,7 @@ public static class LotLoadTaskStages
 
         return new(
             LotLoadStageNames.Send,
-            "SendBatch пакетов лота.",
+            "Пакеты отправлены в ГИИС: " + sends.Count + ".",
             TaskStageStatus.Done,
             started,
             updated,
@@ -345,9 +431,43 @@ public static class LotLoadTaskStages
         IReadOnlyList<PlanStep> sends,
         IReadOnlyList<GiisStepRequest> requests,
         bool failed,
-        bool stopped)
+        bool stopped,
+        bool completed,
+        bool missingPackets)
     {
-        if (sends.Count == 0 || requests.All(x => x.MessageId is null))
+        if (sends.Count == 0)
+        {
+            if (missingPackets)
+            {
+                return Skipped(LotLoadStageNames.CheckSend, "Проверка регистрации не выполнялась: пакетов нет.", goal.UpdatedAt);
+            }
+
+            if ((completed || snapshot.OverlayPacketsDone)
+                && snapshot.Packets.Count > 0
+                && snapshot.Packets.All(packet => !string.IsNullOrWhiteSpace(packet.Inp)))
+            {
+                return Skipped(
+                    LotLoadStageNames.CheckSend,
+                    "Проверка регистрации не нужна: у всех пакетов уже есть ИНП.",
+                    goal.UpdatedAt);
+            }
+
+            if (failed || stopped || completed)
+            {
+                return Skipped(LotLoadStageNames.CheckSend, "Проверка регистрации не выполнялась.", goal.UpdatedAt);
+            }
+
+            return new(
+                LotLoadStageNames.CheckSend,
+                "CheckBatch по отправленным пакетам.",
+                TaskStageStatus.Waiting,
+                null,
+                null,
+                null,
+                null);
+        }
+
+        if (requests.All(x => x.MessageId is null))
         {
             return new(
                 LotLoadStageNames.CheckSend,
@@ -389,9 +509,10 @@ public static class LotLoadTaskStages
 
         if (sends.All(x => x.Status is PlanStepStatus.Completed or PlanStepStatus.PartialSuccess))
         {
+            var withInp = LotLoadPacketFacts.AlreadyWithInp(snapshot);
             return new(
                 LotLoadStageNames.CheckSend,
-                "CheckBatch по отправленным пакетам.",
+                "Регистрация проверена. Пакетов с ИНП: " + withInp + " из " + snapshot.Packets.Count + ".",
                 TaskStageStatus.Done,
                 started,
                 updated,
@@ -419,19 +540,39 @@ public static class LotLoadTaskStages
         bool lookupError,
         bool completed,
         bool failed,
-        bool stopped)
+        bool stopped,
+        bool missingPackets)
     {
         if (lookups.Count == 0)
         {
+            if (missingPackets)
+            {
+                return Skipped(LotLoadStageNames.Lookup, "Сверка номеров не выполнялась: пакетов нет.", goal.UpdatedAt);
+            }
+
             var sendClosed = sends.Count > 0
                 && sends.All(x => x.Status is PlanStepStatus.Completed or PlanStepStatus.PartialSuccess or PlanStepStatus.Failed);
-            var skipped = snapshot.ChildLookupDone || completed || (sendClosed && snapshot.Packets.All(p => !string.IsNullOrWhiteSpace(p.Inp)));
+            var allInp = snapshot.Packets.Count > 0 && snapshot.Packets.All(p => !string.IsNullOrWhiteSpace(p.Inp));
+            var skipped = snapshot.ChildLookupDone
+                || completed
+                || (sendClosed && allInp)
+                || (sends.Count == 0 && allInp && (completed || snapshot.OverlayPacketsDone))
+                || failed
+                || stopped;
+            if (skipped)
+            {
+                var reason = allInp && sends.Count == 0
+                    ? "Сверка номеров не нужна: у всех пакетов уже есть ИНП."
+                    : "Сверка номеров не понадобилась.";
+                return Skipped(LotLoadStageNames.Lookup, reason, goal.UpdatedAt);
+            }
+
             return new(
                 LotLoadStageNames.Lookup,
                 "Читаем детей ведомости, если регистрация неполная.",
-                skipped ? TaskStageStatus.Skipped : TaskStageStatus.Waiting,
+                TaskStageStatus.Waiting,
                 null,
-                skipped ? goal.UpdatedAt : null,
+                null,
                 null,
                 null);
         }
@@ -455,7 +596,7 @@ public static class LotLoadTaskStages
         {
             return new(
                 LotLoadStageNames.Lookup,
-                "Читаем детей ведомости, если регистрация неполная.",
+                "Дети ведомости прочитаны.",
                 TaskStageStatus.Done,
                 started,
                 updated,
@@ -485,9 +626,37 @@ public static class LotLoadTaskStages
         var error = goal.Status is BusinessGoalStatus.Failed or BusinessGoalStatus.Stopped
             ? snapshot.LastError ?? (goal.Status == BusinessGoalStatus.Stopped ? "Остановлено оператором." : null)
             : null;
+        var missing = LotLoadPacketFacts.MissingPacketsError(snapshot);
+        string result;
+        if (goal.Status == BusinessGoalStatus.Completed && missing is not null)
+        {
+            result = missing + " Регистрация не выполнялась.";
+            status = TaskStageStatus.Error;
+            error = missing;
+        }
+        else if (goal.Status == BusinessGoalStatus.Completed)
+        {
+            var withInp = LotLoadPacketFacts.AlreadyWithInp(snapshot);
+            result = withInp == snapshot.Packets.Count && snapshot.Packets.Count > 0
+                ? "Все пакеты с ИНП. Задача закрыта."
+                : "Задача закрыта.";
+        }
+        else if (goal.Status == BusinessGoalStatus.Failed)
+        {
+            result = snapshot.LastError ?? "Задача закрыта с ошибкой.";
+        }
+        else if (goal.Status == BusinessGoalStatus.Stopped)
+        {
+            result = "Остановлено оператором.";
+        }
+        else
+        {
+            result = "Задача ещё не закрыта.";
+        }
+
         return new(
             LotLoadStageNames.Close,
-            "Все пакеты с ИНП, задача CADAS закрывается.",
+            result,
             status,
             status == TaskStageStatus.Waiting ? null : goal.UpdatedAt,
             status == TaskStageStatus.Waiting ? null : goal.UpdatedAt,
@@ -498,7 +667,7 @@ public static class LotLoadTaskStages
     private static TaskStageRow OpenStage(
         BusinessGoal goal,
         string name,
-        string description,
+        string result,
         bool ready,
         bool error,
         bool stopped,
@@ -507,21 +676,24 @@ public static class LotLoadTaskStages
     {
         if (error)
         {
-            return new(name, description, TaskStageStatus.Error, updatedAt, goal.UpdatedAt, lastError, null);
+            return new(name, result, TaskStageStatus.Error, updatedAt, goal.UpdatedAt, lastError, null);
         }
 
         if (stopped && ready)
         {
-            return new(name, description, TaskStageStatus.Error, updatedAt, goal.UpdatedAt, "Остановлено оператором.", null);
+            return new(name, result, TaskStageStatus.Error, updatedAt, goal.UpdatedAt, "Остановлено оператором.", null);
         }
 
         if (ready && goal.Status is BusinessGoalStatus.Planning or BusinessGoalStatus.Executing)
         {
-            return new(name, description, TaskStageStatus.Running, updatedAt, goal.UpdatedAt, null, null);
+            return new(name, result, TaskStageStatus.Running, updatedAt, goal.UpdatedAt, null, null);
         }
 
-        return new(name, description, TaskStageStatus.Waiting, null, null, null, null);
+        return new(name, result, TaskStageStatus.Waiting, null, null, null, null);
     }
+
+    private static TaskStageRow Skipped(string name, string result, DateTimeOffset updatedAt) =>
+        new(name, result, TaskStageStatus.Skipped, null, updatedAt, null, null);
 
     private static TaskStageStatus StepStatus(PlanStep step, GiisStepRequest? request)
     {

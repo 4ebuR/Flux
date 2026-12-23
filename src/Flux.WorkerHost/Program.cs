@@ -35,6 +35,7 @@ builder.Services.AddScoped<IGoalPlanner, LotLoadPlanner>();
 builder.Services.AddScoped<DuplicateSearchPlanner>();
 builder.Services.AddScoped<DuplicateSearchProgress>();
 builder.Services.AddScoped<GoalProgress>();
+builder.Services.AddScoped<GiisQueryCloser>();
 builder.Services.AddSingleton<INotificationSink, LoggingNotificationSink>();
 builder.Services.AddHostedService<HealthWorker>();
 builder.Services.AddHostedService<SenderWorker>();

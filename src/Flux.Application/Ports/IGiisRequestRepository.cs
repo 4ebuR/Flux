@@ -14,6 +14,12 @@ public interface IGiisRequestRepository
     /// <summary>Возвращает запрос по идентификатору или null.</summary>
     Task<GiisRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>Возвращает запрос очереди по SeqId или null.</summary>
+    Task<GiisRequest?> GetBySeqIdAsync(long seqId, CancellationToken cancellationToken = default);
+
+    /// <summary>Возвращает архивный запрос по SeqId или null.</summary>
+    Task<GiisRequestArchive?> GetArchiveBySeqIdAsync(long seqId, CancellationToken cancellationToken = default);
+
     /// <summary>Возвращает новые запросы, готовые к Send.</summary>
     Task<IReadOnlyList<GiisRequest>> ListReadyToSendAsync(int take, CancellationToken cancellationToken = default);
 

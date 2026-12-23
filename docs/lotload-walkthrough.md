@@ -31,10 +31,12 @@ CADAS: список TaskGUID с типом DiamondLot, **1010**, не error. Н�
 | Куда | Что пишем |
 |---|---|
 | `inbound_registry` | SourceSystem=`CADAS`, ExternalId=`T1`, BusinessGoalId=`G1`, ClaimedAt=now |
-| `business_goal` | Id=`G1`, GoalType=`LotLoad`, Status=**Planning**, SourceDocument=`L1` (или `T1`), TargetParamsJson=снимок (пакеты ещё без ИНП родителя, BoxNumber/BoxDate есть), CreatedAt, UpdatedAt |
+| `business_goal` | Id=`G1`, GoalType=`LotLoad`, Status=**Planning**, SourceDocument=`L1` (или `T1`), TargetParamsJson=снимок (пакеты ещё без ИНП родителя, BoxNumber/BoxDate есть, diamondFoundCount и diamondSkippedStateCount), CreatedAt, UpdatedAt |
 | CADAS `Tasks` | State **1010 → 1015** (взято во Flux; из корзины 1010 пропадает) |
 
 Повторный poll: `T1` уже в реестре → **ничего**. Состав лота повторно не читаем.
+
+Камни `DiamondState = 100` в снимок не входят, их число остаётся в `diamondSkippedStateCount`. Если после отбора пакетов нет, Planner ставит **Failed**: «Пакеты не найдены.» или «Пакеты не найдены: все камни в статусе 100.» Цель в CADAS этим отказом пока не закрывается.
 
 Если родителя нет: Status цели сразу **Waiting**, письмо алмазам (BoxNumber/BoxDate) один раз на бокс. CADAS остаётся 1015, не Error.
 
@@ -141,6 +143,8 @@ PREPARED, например `P1` success (ИНП `UIN_P1`), `P2` failure.
 ---
 
 ## 8. Закрытие (Outbound)
+
+Если пакеты есть и у всех уже ИНП, SendBatch не ставится, цель Completed.
 
 Все пакеты с ИНП:
 

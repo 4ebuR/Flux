@@ -146,6 +146,21 @@ public sealed class GiisReadInquiry(
         return new GiisQueueScreen(rows, counts);
     }
 
+    /// <summary>Строка очереди или архива по номеру REQ. Нет строки — null.</summary>
+    public async Task<GiisRequestRow?> GetBySeqIdAsync(
+        long seqId,
+        CancellationToken cancellationToken = default)
+    {
+        var live = await requests.GetBySeqIdAsync(seqId, cancellationToken);
+        if (live is not null)
+        {
+            return ToRow(live);
+        }
+
+        var archived = await requests.GetArchiveBySeqIdAsync(seqId, cancellationToken);
+        return archived is null ? null : ToArchiveRow(archived);
+    }
+
     /// <summary>Каталог методов GIIS.</summary>
     public Task<IReadOnlyList<GiisMethod>> ListCatalogAsync(
         CancellationToken cancellationToken = default) =>

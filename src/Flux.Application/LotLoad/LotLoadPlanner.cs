@@ -51,6 +51,12 @@ public sealed class LotLoadPlanner(
 
             ClearTickFailure(goal, snapshot, now);
 
+            if (LotLoadPacketFacts.MissingPacketsError(snapshot) is { } missing)
+            {
+                Fail(goal, snapshot, now, missing, holdWriteBack: true);
+                return;
+            }
+
             if (!snapshot.OverlayLotDone)
             {
                 stage = LotLoadStageNames.LotOverlay;
@@ -113,6 +119,12 @@ public sealed class LotLoadPlanner(
             var pending = OpenPackets(snapshot);
             if (pending.Count == 0)
             {
+                if (snapshot.Packets.Count == 0)
+                {
+                    Fail(goal, snapshot, now, LotLoadPacketFacts.MissingPacketsError(snapshot) ?? "Пакеты не найдены.", holdWriteBack: true);
+                    return;
+                }
+
                 goal.Status = BusinessGoalStatus.Completed;
                 SaveSnapshot(goal, snapshot, now);
                 return;
@@ -158,6 +170,12 @@ public sealed class LotLoadPlanner(
                 pending = OpenPackets(snapshot);
                 if (pending.Count == 0)
                 {
+                    if (snapshot.Packets.Count == 0)
+                    {
+                        Fail(goal, snapshot, now, LotLoadPacketFacts.MissingPacketsError(snapshot) ?? "Пакеты не найдены.", holdWriteBack: true);
+                        return;
+                    }
+
                     goal.Status = BusinessGoalStatus.Completed;
                     SaveSnapshot(goal, snapshot, now);
                     return;
@@ -688,10 +706,16 @@ public sealed class LotLoadPlanner(
         return weightCt;
     }
 
-    private static void Fail(BusinessGoal goal, LotLoadSnapshot snapshot, DateTimeOffset now, string error)
+    private static void Fail(
+        BusinessGoal goal,
+        LotLoadSnapshot snapshot,
+        DateTimeOffset now,
+        string error,
+        bool holdWriteBack = false)
     {
         snapshot.LastError = error;
         snapshot.FailedStage = null;
+        snapshot.HoldWriteBack = holdWriteBack;
         goal.Status = BusinessGoalStatus.Failed;
         SaveSnapshot(goal, snapshot, now);
     }
