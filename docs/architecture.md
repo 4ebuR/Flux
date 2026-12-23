@@ -232,7 +232,9 @@ INotificationSink    Notify(event)           → письмо оператору
 - `DiamondPacket.DmdkCode` + sync Finished
 - `Tasks`: Finished или Error
 
-**Не зеркалим в MVP** промежуточные `1020 / 1030 / 1040`. Ход задачи виден на экране **Задачи** (`/`): этапы считаются из цели, снимка и шагов. Если тик LotLoad падает, Planner пишет текст исключения в `lastError` и имя этапа в `failedStage`, цель остаётся `Executing`. Экран показывает эту причину в строке задачи и на этапе. В CADAS `LastError` / `IsInError` этот сбой пока не пишется. Зеркало статусов в CADAS — отдельная цель.
+**Не зеркалим в MVP** промежуточные `1020 / 1030 / 1040`. Ход задачи виден на экране **Задачи** (`/`): этапы считаются из цели, снимка и шагов и раскрываются строками той же таблицы. Колонка этапа — результат, не описание. `REQ` открывает карточку запроса на этом экране. Неиспользованный этап после решения — «Пропущен» с причиной. Если тик LotLoad падает, Planner пишет текст исключения в `lastError` и имя этапа в `failedStage`, цель остаётся `Executing`. Экран показывает эту причину в строке задачи и на этапе. В CADAS `LastError` / `IsInError` этот сбой пока не пишется. Зеркало статусов в CADAS — отдельная цель.
+
+Захват пишет в снимок `diamondFoundCount` и `diamondSkippedStateCount`. Камни `DiamondState = 100` в пакеты не входят. Если после отбора пакетов нет, цель **Failed**: «Пакеты не найдены.» либо «Пакеты не найдены: все камни в статусе 100.» с числом. Пустой снимок успехом не закрывается. Если пакеты есть и у всех уже ИНП, регистрация пропускается, это не ошибка. Отказ «пакеты не найдены» в CADAS пока не пишется: `holdWriteBack`.
 
 **Не меняем** мастер `CadasDiamonds.RoughDiamondWeight` «тихо» при нехватке массы в ГИИС. Скорректированный used-weight живёт в снимке и в `DiamondPacket.UsedWeight`. Если CADAS обязан хранить ту же цифру на камне — это явный пункт Outbound, не побочный эффект.
 
@@ -362,9 +364,9 @@ Workers:
 | Worker | Читает | Делает |
 |---|---|---|
 | Inbound | поставщик | создаёт `business_goal` + snapshot + inbound_registry |
-| GoalProgress | цели Planning/Executing | вызывает Planner, закрывает цель |
+| GoalProgress | цели Planning/Executing типов с `IGoalPlanner` | вызывает Planner, закрывает цель |
 | Sender | `giis_request = New` без `messageId` | адаптер → XML → Send, пишет `messageId` |
-| Check | `giis_request` с `messageId` и due `NextCheckAt` | Check, XML, терминальный статус, ObservedResultJson |
+| Check | `giis_request` с `messageId` и due `NextCheckAt` | Check, XML, терминальный статус, ObservedResultJson; закрывает GiisQuery |
 | Archive | терминальные `giis_request` | перенос в `giis_request_archive` |
 | Inbound | CADAS 1010 | `business_goal` + snapshot + inbound_registry, при необходимости Waiting |
 | ParentWatch | цели Waiting | появился DmdkCode → Planning |
@@ -372,6 +374,8 @@ Workers:
 | Health | — | ProxyService Health, лог |
 
 XML **не** собирается в Sender: Sender берёт payload у адаптера по `PlanStep.PlannedParamsJson`.
+
+GoalProgress отбирает Planning/Executing только тех `GoalType`, для которых зарегистрирован `IGoalPlanner`. Сейчас это LotLoad. GiisQuery планировщика не имеет: CheckWorker и SenderWorker закрывают цель, когда запрос терминальный. Success → Completed, PartialSuccess или Error → Failed, Stopped → Stopped. На тике CheckWorker закрывает уже законченные GiisQuery, которые остались Executing. DuplicateSearch идёт своим worker и в окно GoalProgress не попадает.
 
 ---
 

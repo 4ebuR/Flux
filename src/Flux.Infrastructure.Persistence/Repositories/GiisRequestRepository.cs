@@ -22,6 +22,14 @@ public sealed class GiisRequestRepository(FluxDbContext db) : IGiisRequestReposi
         db.GiisRequests.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     /// <inheritdoc />
+    public Task<GiisRequest?> GetBySeqIdAsync(long seqId, CancellationToken cancellationToken = default) =>
+        db.GiisRequests.AsNoTracking().FirstOrDefaultAsync(x => x.SeqId == seqId, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<GiisRequestArchive?> GetArchiveBySeqIdAsync(long seqId, CancellationToken cancellationToken = default) =>
+        db.GiisRequestArchives.AsNoTracking().FirstOrDefaultAsync(x => x.SeqId == seqId, cancellationToken);
+
+    /// <inheritdoc />
     public Task<GiisRequest?> GetByIdempotencyKeyAsync(
         string idempotencyKey,
         CancellationToken cancellationToken = default) =>

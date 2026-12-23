@@ -273,9 +273,11 @@ public sealed class CadasTaskAdapter : ITaskSource, IParentDirectory, IResultSin
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
+                snapshot.DiamondFoundCount++;
                 var state = reader.IsDBNull(5) ? 0 : Convert.ToInt32(reader.GetValue(5), CultureInfo.InvariantCulture);
                 if (state == 100)
                 {
+                    snapshot.DiamondSkippedStateCount++;
                     continue;
                 }
 

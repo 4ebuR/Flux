@@ -48,12 +48,20 @@ public sealed class CheckWorker(
         var client = scope.ServiceProvider.GetRequiredService<IGiisProxyClient>();
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
         var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var closer = scope.ServiceProvider.GetRequiredService<GiisQueryCloser>();
 
         var batchSize = Math.Max(1, workersOptions.Value.CheckBatchSize);
         var due = await requests.ListDueForCheckAsync(clock.UtcNow, batchSize, cancellationToken);
         foreach (var request in due)
         {
-            await CheckOneAsync(request, requests, steps, client, clock, uow, cancellationToken);
+            await CheckOneAsync(request, requests, steps, client, clock, uow, closer, cancellationToken);
+        }
+
+        var closed = await closer.SweepAsync(Math.Max(batchSize, 50), clock.UtcNow, cancellationToken);
+        if (closed > 0)
+        {
+            await uow.SaveChangesAsync(cancellationToken);
+            logger.LogInformation("CheckWorker: закрыто GiisQuery {Count}.", closed);
         }
     }
 
@@ -64,6 +72,7 @@ public sealed class CheckWorker(
         IGiisProxyClient client,
         IClock clock,
         IUnitOfWork uow,
+        GiisQueryCloser closer,
         CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
@@ -73,6 +82,7 @@ public sealed class CheckWorker(
         {
             FailExhausted(request, now);
             await PersistAsync(request, requests, steps, uow, now, cancellationToken, CheckError(request, now));
+            await CloseQueryAsync(closer, request, uow, now, cancellationToken);
             return;
         }
 
@@ -90,6 +100,7 @@ public sealed class CheckWorker(
                 now,
                 cancellationToken,
                 GiisErrorLog.Create(request, GiisRequestErrorKind.Check, now, "Check без messageId"));
+            await CloseQueryAsync(closer, request, uow, now, cancellationToken);
             return;
         }
 
@@ -112,6 +123,7 @@ public sealed class CheckWorker(
                 now,
                 cancellationToken,
                 GiisErrorLog.Create(request, GiisRequestErrorKind.Check, now, ex.Message));
+            await CloseQueryAsync(closer, request, uow, now, cancellationToken);
             return;
         }
 
@@ -143,6 +155,11 @@ public sealed class CheckWorker(
                 ? CheckError(request, now)
                 : null;
             await PersistAsync(request, requests, steps, uow, now, cancellationToken, exhausted);
+            if (request.Status == GiisRequestStatus.Error)
+            {
+                await CloseQueryAsync(closer, request, uow, now, cancellationToken);
+            }
+
             return;
         }
 
@@ -188,6 +205,18 @@ public sealed class CheckWorker(
             ? GiisErrorLog.Create(request, GiisRequestErrorKind.Check, now, checkMessage)
             : null;
         await PersistAsync(request, requests, steps, uow, now, cancellationToken, logged);
+        await CloseQueryAsync(closer, request, uow, now, cancellationToken);
+    }
+
+    private static async Task CloseQueryAsync(
+        GiisQueryCloser closer,
+        Flux.Domain.Entities.GiisRequest request,
+        IUnitOfWork uow,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await closer.CloseForRequestAsync(request, now, cancellationToken);
+        await uow.SaveChangesAsync(cancellationToken);
     }
 
     private static Flux.Domain.Entities.GiisRequestError CheckError(

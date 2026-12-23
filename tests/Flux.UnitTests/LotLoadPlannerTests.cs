@@ -44,6 +44,73 @@ public class LotLoadPlannerTests
     }
 
     [Fact]
+    public async Task Progress_NoPackets_FailsGoal()
+    {
+        var goal = Goal(new LotLoadSnapshot
+        {
+            TaskGuid = "t1",
+            LotGuid = Guid.NewGuid().ToString("D"),
+            ParentInp = "UIN_PARENT",
+        });
+        var fx = new PlannerFakes();
+        await fx.Planner.ProgressAsync(goal);
+        var snapshot = LotLoadSnapshot.Parse(goal.TargetParamsJson);
+        Assert.Equal(BusinessGoalStatus.Failed, goal.Status);
+        Assert.Equal("Пакеты не найдены.", snapshot.LastError);
+        Assert.True(snapshot.HoldWriteBack);
+        Assert.Empty(fx.Steps.Items);
+        Assert.Equal(0, fx.Overlay.LotWrites);
+    }
+
+    [Fact]
+    public async Task Progress_AllState100_FailsWithCount()
+    {
+        var goal = Goal(new LotLoadSnapshot
+        {
+            TaskGuid = "t1",
+            LotGuid = Guid.NewGuid().ToString("D"),
+            ParentInp = "UIN_PARENT",
+            DiamondFoundCount = 4,
+            DiamondSkippedStateCount = 4,
+        });
+        var fx = new PlannerFakes();
+        await fx.Planner.ProgressAsync(goal);
+        Assert.Equal(BusinessGoalStatus.Failed, goal.Status);
+        Assert.Equal(
+            "Пакеты не найдены: все камни в статусе 100. Пропущено: 4.",
+            LotLoadSnapshot.Parse(goal.TargetParamsJson).LastError);
+    }
+
+    [Fact]
+    public async Task Progress_AllPacketsHaveInp_CompletesWithoutSend()
+    {
+        var packet = Packet("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", 1m);
+        packet.Inp = "UIN_P1";
+        var snapshot = new LotLoadSnapshot
+        {
+            TaskGuid = "t1",
+            LotGuid = Guid.NewGuid().ToString("D"),
+            ParentInp = "UIN_PARENT",
+            OverlayLotDone = true,
+            ObservedWeightApplied = true,
+            Packets = [packet],
+        };
+        var goal = Goal(snapshot);
+        var fx = new PlannerFakes();
+        fx.Steps.Items.Add(new PlanStep
+        {
+            Id = Guid.NewGuid(),
+            BusinessGoalId = goal.Id,
+            MethodName = GiisMethodPair.SendGetBatch,
+            Status = PlanStepStatus.Completed,
+            ObservedResultJson = """{"weightCt":10.0}""",
+        });
+        await fx.Planner.ProgressAsync(goal);
+        Assert.Equal(BusinessGoalStatus.Completed, goal.Status);
+        Assert.DoesNotContain(fx.Steps.Items, s => s.MethodName == GiisMethodPair.SendBatch);
+    }
+
+    [Fact]
     public async Task Progress_WithParent_CreatesGetBatch()
     {
         var goal = Goal(new LotLoadSnapshot
@@ -607,6 +674,12 @@ public class LotLoadPlannerTests
 
         public Task<GiisRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
+
+        public Task<GiisRequest?> GetBySeqIdAsync(long seqId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Items.FirstOrDefault(x => x.SeqId == seqId));
+
+        public Task<GiisRequestArchive?> GetArchiveBySeqIdAsync(long seqId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<GiisRequestArchive?>(null);
 
         public Task<GiisRequest?> GetByIdempotencyKeyAsync(
             string idempotencyKey,

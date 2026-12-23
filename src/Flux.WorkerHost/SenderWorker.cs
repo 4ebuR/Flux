@@ -51,12 +51,13 @@ public sealed class SenderWorker(
         var client = scope.ServiceProvider.GetRequiredService<IGiisProxyClient>();
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
         var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var closer = scope.ServiceProvider.GetRequiredService<GiisQueryCloser>();
 
         var batchSize = Math.Max(1, workersOptions.Value.SenderBatchSize);
         var due = await requests.ListReadyToSendAsync(batchSize, cancellationToken);
         foreach (var request in due)
         {
-            await SendOneAsync(request, requests, steps, payload, client, clock, uow, cancellationToken);
+            await SendOneAsync(request, requests, steps, payload, client, clock, uow, closer, cancellationToken);
         }
     }
 
@@ -68,6 +69,7 @@ public sealed class SenderWorker(
         IGiisProxyClient client,
         IClock clock,
         IUnitOfWork uow,
+        GiisQueryCloser closer,
         CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
@@ -103,6 +105,7 @@ public sealed class SenderWorker(
             await MarkStepIfRequestFailedAsync(request, steps, now, cancellationToken);
             await requests.UpdateAsync(request, cancellationToken);
             await SaveIgnoringConcurrencyAsync(uow, cancellationToken);
+            await CloseQueryIfFailedAsync(closer, request, uow, now, cancellationToken);
             return;
         }
 
@@ -145,6 +148,23 @@ public sealed class SenderWorker(
         await MarkStepIfRequestFailedAsync(request, steps, now, cancellationToken);
         await requests.UpdateAsync(request, cancellationToken);
         await SaveIgnoringConcurrencyAsync(uow, cancellationToken);
+        await CloseQueryIfFailedAsync(closer, request, uow, now, cancellationToken);
+    }
+
+    private static async Task CloseQueryIfFailedAsync(
+        GiisQueryCloser closer,
+        Flux.Domain.Entities.GiisRequest request,
+        IUnitOfWork uow,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (request.Status != GiisRequestStatus.Error)
+        {
+            return;
+        }
+
+        await closer.CloseForRequestAsync(request, now, cancellationToken);
+        await uow.SaveChangesAsync(cancellationToken);
     }
 
     private static async Task MarkStepIfRequestFailedAsync(

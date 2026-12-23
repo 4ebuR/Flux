@@ -398,6 +398,12 @@ public class DuplicateSearchPlannerTests
         public Task<GiisRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
 
+        public Task<GiisRequest?> GetBySeqIdAsync(long seqId, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+
+        public Task<GiisRequestArchive?> GetArchiveBySeqIdAsync(long seqId, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+
         public Task<IReadOnlyList<GiisRequest>> ListReadyToSendAsync(int take, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
 
